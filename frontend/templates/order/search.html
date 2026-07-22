@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Create order{% endblock %}
+
+{% block content %}
+  <div class="page-heading">
+    <div>
+      <p class="eyebrow">Order and assessment</p>
+      <h1>Create a transport order</h1>
+      <p>Enter the shipment request. The FastAPI backend remains the source of truth for validation and assessment.</p>
+    </div>
+    <a class="button button-secondary" href="{{ url_for('orders.recent_orders') }}">View recent orders</a>
+  </div>
+
+  {% if api_error %}
+    <div class="alert alert-error" role="alert">
+      <strong>Order service unavailable</strong>
+      <p>{{ api_error_message }}</p>
+      <small>Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+    </div>
+  {% endif %}
+
+  <form method="post" class="card form-card js-protected-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <fieldset>
+      <legend><span>1</span> Customer and branch</legend>
+      <div class="form-grid two-columns">
+        <div class="field">
+          <label for="customer_id">Customer</label>
+          <select id="customer_id" name="customer_id" required {% if not form_enabled %}disabled{% endif %}>
+            <option value="">Select a customer</option>
+            {% for customer in customers %}
+              {% set customer_value = customer.customer_id|string %}
+              <option value="{{ customer.customer_id }}"
+                {% if selected_customer_id == customer_value %}selected{% endif %}>
+                #{{ customer.customer_id }} · {{ customer.name }} ({{ customer.account_class }})
+              </option>
+            {% endfor %}
+          </select>
+          {% for error in field_errors.get('customer_id', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+          <small>No suitable customer? <a href="{{ url_for('orders.new_customer') }}">Create one</a>.</small>
+        </div>
+
+        <div class="field">
+          <label for="origin_branch_id">Origin branch</label>
+          <select id="origin_branch_id" name="origin_branch_id" required {% if not form_enabled %}disabled{% endif %}>
+            <option value="">Select an origin branch</option>
+            {% for branch in branches %}
+              <option value="{{ branch.branch_id }}"
+                {% if form_values.get('origin_branch_id') == branch.branch_id|string %}selected{% endif %}>
+                {{ branch.branch_name }} · {{ branch.location_area }}
+              </option>
+            {% endfor %}
+          </select>
+          {% for error in field_errors.get('origin_branch_id', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+          {% if not branches %}<small class="field-error">Branches could not be loaded. Order submission is disabled.</small>{% endif %}
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>2</span> Shipment locations</legend>
+      <div class="form-grid two-columns">
+        <div class="field">
+          <label for="pickup_location">Pickup location</label>
+          <input id="pickup_location" name="pickup_location" type="text" required
+            autocomplete="street-address" value="{{ form_values.get('pickup_location', '') }}">
+          {% for error in field_errors.get('pickup_location', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="dropoff_location">Drop-off location</label>
+          <input id="dropoff_location" name="dropoff_location" type="text" required
+            autocomplete="street-address" value="{{ form_values.get('dropoff_location', '') }}">
+          {% for error in field_errors.get('dropoff_location', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend><span>3</span> Load and service</legend>
+      <div class="form-grid three-columns">
+        <div class="field">
+          <label for="weight_kg">Weight (kg)</label>
+          <input id="weight_kg" name="weight_kg" type="number" required min="0.001" step="0.001"
+            inputmode="decimal" value="{{ form_values.get('weight_kg', '') }}">
+          {% for error in field_errors.get('weight_kg', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="volume_m3">Volume (m³)</label>
+          <input id="volume_m3" name="volume_m3" type="number" required min="0.001" step="0.001"
+            inputmode="decimal" value="{{ form_values.get('volume_m3', '') }}">
+          {% for error in field_errors.get('volume_m3', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </div>
+        <div class="field">
+          <label for="service_type">Service type</label>
+          <select id="service_type" name="service_type" aria-describedby="service-help">
+            <option value="STANDARD" {% if form_values.get('service_type', 'STANDARD') == 'STANDARD' %}selected{% endif %}>Standard</option>
+            <option value="EXPRESS" {% if form_values.get('service_type') == 'EXPRESS' %}selected{% endif %}>Express</option>
+            <option value="" {% if form_values and not form_values.get('service_type') %}selected{% endif %}>Needs clarification</option>
+          </select>
+          {% for error in field_errors.get('service_type', []) %}<span class="field-error">{{ error }}</span>{% endfor %}
+          <small id="service-help" class="clarification-help" hidden>
+            The backend will mark this order as requiring clarification. The existing order cannot be edited later.
+          </small>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="form-actions">
+      <button class="button button-primary" type="submit" {% if not form_enabled %}disabled{% endif %}>
+        Create order
+      </button>
+      <span class="form-note">Assessment is a separate confirmation step.</span>
+    </div>
+  </form>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>{% endblock %}

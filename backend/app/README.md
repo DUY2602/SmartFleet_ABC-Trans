@@ -4,15 +4,17 @@
 
 ## Role & Purpose
 
-This package encapsulates the entire backend application logic. It is organized into submodules that separate concerns across API routing, core configuration, database models, Pydantic schemas, and service-layer business logic. Each submodule aligns with one or more phases of the 5-phase logistics workflow.
+This package contains the shared FastAPI foundation and implemented Area A1 logic. Its submodules
+separate routes, configuration, lightweight domain records, Pydantic schemas, and services. Other
+area routers are integration seams, not completed features.
 
 ## Key Components
 
 | Subdirectory | Responsibility |
 |--------------|----------------|
-| `api/` | FastAPI route definitions — endpoints for orders, payments, dispatch, tracking, and reports |
-| `core/` | Application configuration, security, database session, and shared utilities |
-| `models/` | SQLAlchemy ORM models representing database tables |
+| `api/` | Implemented A1 routes plus empty payment, dispatch, and tracking router seams |
+| `core/` | Configuration, lazy Supabase dependency, enums, envelopes, and exception handlers |
+| `models/` | Internal domain records used between Supabase data and API schemas |
 | `schemas/` | Pydantic models for request/response validation and serialization |
-| `services/` | Business logic layer — dispatch algorithms, payment processing, reporting engines |
+| `services/` | Implemented Area A1 business and data-access logic |
 | `main.py` | FastAPI application entry point — creates the app instance, includes routers |

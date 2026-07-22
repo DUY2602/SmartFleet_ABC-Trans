@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Assessment result{% endblock %}
+
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Assessment result</p><h1>Order #{{ order.order_id if order else 'unavailable' }}</h1></div>
+    <a class="button button-secondary" href="{{ url_for('orders.recent_orders') }}">Recent orders</a>
+  </div>
+
+  {% if api_error %}
+    <div class="alert alert-error" role="alert">
+      <strong>Result unavailable</strong><p>{{ api_error_message }}</p>
+      <small>Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+    </div>
+  {% endif %}
+
+  {% if order %}
+    {% if missing_assessment %}
+      <section class="card result-banner result-warning">
+        <p class="eyebrow">Assessment pending</p>
+        <h2>This order has not been assessed</h2>
+        <p>Run the backend assessment once to calculate the outcome.</p>
+        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="button button-primary" type="submit">Assess this order</button>
+        </form>
+      </section>
+    {% elif assessment %}
+      {% if assessment.outcome == 'APPROVED' %}
+        <section class="card result-banner result-success">
+          <p class="eyebrow">Approved</p><h2>Order approved</h2><p>Ready for payment</p>
+          <button class="button button-muted" type="button" disabled>Continue to payment · Coming later</button>
+        </section>
+      {% elif assessment.outcome == 'REJECTED' %}
+        <section class="card result-banner result-error">
+          <p class="eyebrow">Rejected</p><h2>Order rejected</h2><p>{{ assessment.reason }}</p>
+          <a class="button button-secondary" href="{{ url_for('orders.new_order') }}">Create another order</a>
+        </section>
+      {% else %}
+        <section class="card result-banner result-warning">
+          <p class="eyebrow">Clarification</p><h2>More information required</h2><p>{{ assessment.reason }}</p>
+          <p>This saved order cannot be edited because an order-update API is not available.</p>
+          <a class="button button-secondary" href="{{ url_for('orders.new_order', customer_id=order.customer_id) }}">Create a corrected order</a>
+        </section>
+      {% endif %}
+    {% endif %}
+
+    <div class="content-grid result-grid">
+      <section class="card">
+        <h2>Order details</h2>
+        <dl class="details-list">
+          <div><dt>Status</dt><dd>{{ status_badge(order.status) }}</dd></div>
+          <div><dt>Customer</dt><dd>#{{ order.customer_id }}</dd></div>
+          <div><dt>Origin branch</dt><dd>#{{ order.origin_branch_id }}</dd></div>
+          <div><dt>Pickup</dt><dd>{{ order.search_criteria_snapshot.pickup_location }}</dd></div>
+          <div><dt>Drop-off</dt><dd>{{ order.search_criteria_snapshot.dropoff_location }}</dd></div>
+          <div><dt>Weight</dt><dd>{{ order.search_criteria_snapshot.weight_kg|format_number }} kg</dd></div>
+          <div><dt>Volume</dt><dd>{{ order.search_criteria_snapshot.volume_m3|format_number }} m³</dd></div>
+          <div><dt>Service</dt><dd>{{ order.search_criteria_snapshot.service_type or 'Needs clarification' }}</dd></div>
+        </dl>
+      </section>
+      <section class="card">
+        <h2>Assessment record</h2>
+        {% if assessment %}
+          <dl class="details-list">
+            <div><dt>Outcome</dt><dd>{{ assessment.outcome|status_label }}</dd></div>
+            <div><dt>Reason</dt><dd>{{ assessment.reason or 'No exception noted' }}</dd></div>
+            <div><dt>Assessed</dt><dd><time datetime="{{ assessment.created_at }}">{{ assessment.created_at|format_datetime }}</time></dd></div>
+          </dl>
+        {% else %}<p>No assessment record is available.</p>{% endif %}
+      </section>
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>{% endblock %}

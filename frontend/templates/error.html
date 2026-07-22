@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Something went wrong{% endblock %}
+{% block content %}
+  <section class="card empty-state">
+    <p class="eyebrow">Frontend error</p><h1>We could not display this page</h1>
+    <p>{{ message or 'An unexpected error occurred. Please try again.' }}</p>
+    <a class="button button-primary" href="{{ url_for('orders.new_order') }}">Return to new order</a>
+  </section>
+{% endblock %}

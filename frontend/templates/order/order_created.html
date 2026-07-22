@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Order created{% endblock %}
+
+{% block content %}
+  <div class="narrow-layout">
+    {% if api_error %}
+      <div class="alert alert-error" role="alert">
+        <strong>Assessment could not be started</strong>
+        <p>{{ api_error_message }}</p>
+        <small>Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+      </div>
+    {% endif %}
+
+    {% if order %}
+      <section class="card confirmation-card">
+        <div class="confirmation-icon" aria-hidden="true">✓</div>
+        <p class="eyebrow">Order created</p>
+        <h1>Order #{{ order.order_id }} is ready for assessment</h1>
+        <p>The order has been saved once. Assessment will only run when you confirm below.</p>
+        <div class="detail-strip">
+          <span><small>Status</small>{{ status_badge(order.status) }}</span>
+          <span><small>Pickup</small>{{ order.search_criteria_snapshot.pickup_location }}</span>
+          <span><small>Drop-off</small>{{ order.search_criteria_snapshot.dropoff_location }}</span>
+        </div>
+        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="button button-primary" type="submit">Assess order</button>
+          <a class="button button-secondary" href="{{ url_for('orders.recent_orders') }}">Assess later</a>
+        </form>
+      </section>
+    {% else %}
+      <a class="button button-secondary" href="{{ url_for('orders.recent_orders') }}">Return to recent orders</a>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>{% endblock %}

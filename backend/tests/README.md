@@ -4,27 +4,29 @@
 
 ## Role & Purpose
 
-This directory contains all automated tests for the FastAPI backend. Tests are organized to cover every layer of the application — API endpoints, service logic, models, and schemas — ensuring the reliability and correctness of the 5-phase logistics workflow. A comprehensive test suite helps catch regressions early and supports confident refactoring.
+This directory contains foundation and Area A1 tests for core helpers, validation, services, API
+routes, OpenAPI, CORS, and database-failure handling. It does not claim coverage for unimplemented
+other-area workflows.
 
-## Key Components (Expected Files)
+## Key Components
 
 | File | Responsibility |
 |------|----------------|
-| `conftest.py` | Pytest fixtures — test database setup, mock clients, sample data factories |
-| `test_api/` | Integration tests for API endpoints (orders, payments, dispatch, tracking, reports) |
-| `test_services/` | Unit tests for service-layer business logic |
-| `test_models/` | Tests for ORM model constraints, relationships, and validations |
-| `test_schemas/` | Tests for Pydantic schema validation rules |
+| `conftest.py` | FastAPI dependency override and deterministic fake fixture |
+| `fakes/fake_supabase.py` | Focused table/RPC behavior used without live Supabase |
+| `test_order_api.py` | A1 endpoint and integration-contract tests |
+| `test_order_service.py` | Assessment and service-rule tests |
+| `test_order_schemas.py` | Pydantic validation tests |
+| `test_final_audit.py` | OpenAPI, CORS, malformed response, and RPC failure checks |
 
 ## Workflow Coverage
 
-- **Phase 1:** Test order creation, validation, and approval workflows
-- **Phase 2:** Test payment processing, invoice generation, and refund logic
-- **Phase 3:** Test dispatch assignment algorithms and vehicle/driver allocation
-- **Phase 4:** Test tracking event ingestion and status computation
-- **Phase 5:** Test report generation and financial reconciliation
+- **Shared core:** health, settings, enums, envelopes, and exception handlers.
+- **Area A1:** customer, branch, order, assessment, and guarded completion behavior.
+- **Integration boundaries:** fake payment/shipment states exercise completion only; they do not test
+  the other members' route implementations.
 
 ## Running Tests
 
 ```bash
-pytest backend/tests/ -v
+python -m pytest -q backend/tests
