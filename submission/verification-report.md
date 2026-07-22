@@ -23,6 +23,7 @@
 - `e7a5539` — `feat(orders): implement order assessment backend`
 - `adc72d3` — `feat(frontend): add order and assessment workflow`
 - `aed0513` — `docs(a1): finalize design evidence and handoff`
+- `5abffa2` — `docs(a1): record final delivery status`
 
 ## Verification boundaries
 
