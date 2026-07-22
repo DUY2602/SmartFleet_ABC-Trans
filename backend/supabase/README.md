@@ -4,29 +4,58 @@
 
 ## Role & Purpose
 
-This directory manages the integration with Supabase, which serves as the primary database (PostgreSQL) and provides additional backend services such as authentication, real-time subscriptions, and storage. It contains the Supabase client initialization, migration scripts, and seed data definitions that define the database schema for the entire 5-phase logistics workflow.
+This directory contains the PostgreSQL schema and deterministic demo seed for Supabase. The current
+application uses database tables and RPCs only; authentication, real-time subscriptions, and storage
+are not implemented or claimed.
 
-## Key Components (Expected Files)
+## Key Components
 
 | File | Responsibility |
 |------|----------------|
-| `client.py` | Supabase client initialization — configured with project URL and service role key |
-| `migrations/` | SQL migration scripts for schema versioning and table creation |
-| `seed.sql` | Seed data for development/testing — sample orders, vehicles, drivers, payments |
-| `schema.sql` | Full database schema definition — tables, indexes, constraints, and RLS policies |
+| `../app/core/supabase_client.py` | Lazy server-side Supabase client dependency |
+| `seed.sql` | Deterministic branches, customers, vehicles, and drivers for development |
+| `schema.sql` | Full database schema definition — tables, indexes, constraints, triggers, and RPCs |
 
 ## Workflow Coverage
 
 - **All 5 phases** — The database underpins every phase of the logistics workflow
 - **Phase 1:** `orders` table with approval status tracking
-- **Phase 2:** `payments` and `invoices` tables
-- **Phase 3:** `vehicles`, `drivers`, and `dispatches` tables
-- **Phase 4:** `tracking_events` table with geospatial indexing
-- **Phase 5:** `reports` table for generated report metadata
+- **Phase 2:** `payment_methods`, `payments`, and `receipts`
+- **Phase 3:** `vehicles`, `drivers`, and `dispatch_assignments`
+- **Phase 4:** `shipments`, `trackings`, `tracking_points`, and `proof_of_deliveries`
+- **Phase 5:** `report_generation_logs`
 
 ## Supabase Features Used
 
 - **PostgreSQL** — Relational data storage with full SQL capabilities
-- **Row Level Security (RLS)** — Fine-grained access control per table
-- **Realtime** — Live updates for tracking and status changes
-- **Authentication** — User management and JWT-based auth
+- **JSONB** — Order search snapshots and payment-method detail records
+- **Transactional functions** — Atomic assessment/status updates and guarded completion
+
+## Applying the Database Files
+
+1. Create a Supabase project for development.
+2. Open its SQL editor.
+3. Run `schema.sql` in full.
+4. Run `seed.sql` in full.
+5. Copy the project URL and an appropriate server-side key into the local `.env` file.
+
+The seed uses deterministic integer IDs and advances the associated identity sequences. It does
+not create orders, payments, shipments, credentials, or production-like secrets.
+
+## Security and RLS
+
+The assignment demo assumes all database access goes through the FastAPI server. RLS is therefore
+documented but not enabled by `schema.sql`; enabling RLS without complete policies would make the
+server integration fail unexpectedly. Before any direct browser access is allowed, enable RLS and
+define least-privilege policies for every exposed table. Never send a service-role key to Flask
+templates or browser JavaScript.
+
+No live Supabase execution is implied by these repository files. Verify schema and seed execution
+separately against the intended non-production project.
+
+## Area A1 Assessment Compatibility
+
+Approved assessments use a `NULL` reason, while rejected and clarification assessments store a
+human-readable reason. Prompt 3 therefore makes `order_assessments.reason` nullable and includes a
+rerunnable `ALTER COLUMN ... DROP NOT NULL` statement for databases that previously applied the
+Prompt 2 schema. The one-assessment-per-order unique constraint and RPC upsert remain unchanged.

@@ -4,7 +4,9 @@
 
 ## Role & Purpose
 
-The backend is responsible for exposing RESTful endpoints that drive the entire 5-phase logistics workflow. It handles business logic, data validation, database interactions, and external integrations (e.g., Supabase). All order management, payment processing, fleet dispatch, tracking, and reporting logic is orchestrated here.
+The backend provides the shared FastAPI foundation and the implemented Area A1 REST API. The SQL
+schema defines integration tables for the full logistics workflow, but Payment, Dispatch,
+Tracking/POD, and Reporting business routes are not yet implemented.
 
 ## Key Components
 
@@ -16,13 +18,36 @@ The backend is responsible for exposing RESTful endpoints that drive the entire 
 
 ## Workflow Mapping
 
-- **Phase 1 (Order & Approval):** Order creation and approval endpoints in `app/api/orders.py`
-- **Phase 2 (Payment Processing):** Payment and invoice endpoints in `app/api/payments.py`
-- **Phase 3 (Fleet Dispatch):** Dispatch and assignment logic in `app/services/dispatch.py`
-- **Phase 4 (Tracking & Execution):** Real-time tracking endpoints in `app/api/tracking.py`
-- **Phase 5 (Finalize Payment & Reporting):** Settlement and report generation in `app/services/reporting.py`
+- **Phase 1 (Order & Approval):** implemented in `app/api/order_routes.py` and
+  `app/services/order_service.py`.
+- **Payment, Fleet Dispatch, and Tracking/POD:** empty router seams exist for teammates; business
+  logic is not claimed by this README.
+- **Reporting:** represented in the shared SQL schema only.
 
 ## Running
 
 ```bash
-uvicorn backend.app.main:app --reload
+python -m uvicorn backend.app.main:app --reload
+```
+
+The API targets Python 3.12. From the repository root, install dependencies with:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` before configuring database access. Supabase credentials are
+optional for application startup and `/health`, but required when a route invokes the database
+dependency. Swagger UI is available at <http://127.0.0.1:8000/docs>.
+
+Run the shared foundation checks with:
+
+```bash
+python -m pytest -q
+python -m ruff check backend frontend
+```
+
+The shared core, SQL source files, all eight Area A1 endpoints, and the separate Flask A1 frontend
+are implemented. Default tests replace Supabase with a focused fake; live SQL execution remains a
+separate non-production verification step. See [`../docs/api_contract.md`](../docs/api_contract.md)
+and [`../docs/integration-handoff.md`](../docs/integration-handoff.md).

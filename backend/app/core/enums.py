@@ -1,0 +1,65 @@
+from enum import Enum
+
+
+class AccountClass(str, Enum):
+    INDIVIDUAL = "INDIVIDUAL"
+    B2B = "B2B"
+
+
+class OrderStatus(str, Enum):
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED_PENDING_PAYMENT = "APPROVED_PENDING_PAYMENT"
+    CONFIRMED_FOR_DISPATCH = "CONFIRMED_FOR_DISPATCH"
+    DISPATCHED = "DISPATCHED"
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+    PENDING_CLARIFICATION = "PENDING_CLARIFICATION"
+
+
+class AssessmentOutcome(str, Enum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CLARIFICATION = "CLARIFICATION"
+
+
+class VehicleStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    IN_USE = "IN_USE"
+    MAINTENANCE = "MAINTENANCE"
+
+
+class DriverStatus(str, Enum):
+    AVAILABLE = "AVAILABLE"
+    ASSIGNED = "ASSIGNED"
+    OFF_DUTY = "OFF_DUTY"
+
+
+class ShipmentMilestone(str, Enum):
+    PICKED_UP = "PICKED_UP"
+    IN_TRANSIT = "IN_TRANSIT"
+    DELIVERED = "DELIVERED"
+    DELIVERY_FAILED = "DELIVERY_FAILED"
+
+
+class TrackingStreamStatus(str, Enum):
+    LIVE = "LIVE"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class MethodType(str, Enum):
+    GATEWAY = "GATEWAY"
+    COD = "COD"
+    POSTPAID = "POSTPAID"
+
+
+class PaymentStatus(str, Enum):
+    PENDING = "PENDING"
+    PAID = "PAID"
+    FAILED = "FAILED"
+
+
+class ReportType(str, Enum):
+    SHIPMENT_VOLUME = "SHIPMENT_VOLUME"
+    VEHICLE_UTILIZATION = "VEHICLE_UTILIZATION"
+    DRIVER_COMPLIANCE = "DRIVER_COMPLIANCE"
+    REVENUE_SUMMARY = "REVENUE_SUMMARY"
