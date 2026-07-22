@@ -13,7 +13,7 @@
 - [x] Reflection complete
 - [ ] Evidence screenshots complete
 - [x] Integration handoff complete
-- [ ] Commits organized
+- [x] Commits organized
 - [ ] Remote push complete
 - [ ] Final PDF/report compiled
 - [ ] Cover sheet signed

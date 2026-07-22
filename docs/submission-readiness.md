@@ -89,7 +89,7 @@ screenshot file was present or created, so all 14 screenshot items remain `Pendi
 - **Screenshot evidence:** pending.
 - **Commit/submission packaging:** not requested or performed.
 
-## Overall readiness - READY WITH MANUAL STEP
+## Overall readiness - READY WITH MANUAL EVIDENCE STEP
 
 Area A1 code and documentation are ready for final integration and evidence capture. A final
 submission should not claim live Supabase or screenshot evidence until the manual actions above are

@@ -17,9 +17,16 @@
 - Flask stub-backed startup served `/`, `/orders/new`, `/orders`, and `/orders/customers/new`.
 - Both processes stopped cleanly and ports were closed.
 
+## Commits
+
+- `9a04b3f` — `feat(core): establish FastAPI and Supabase foundation`
+- `e7a5539` — `feat(orders): implement order assessment backend`
+- `adc72d3` — `feat(frontend): add order and assessment workflow`
+- `aed0513` — `docs(a1): finalize design evidence and handoff`
+
 ## Verification boundaries
 
 - Database level: schema/seed structurally reviewed and fake-backed behavior verified; live
   PostgreSQL not executed.
 - Cross-member level: shared contracts inspected; teammate business modules were absent.
-- Commit hashes: populated after Prompt 6 commits are actually created.
+- The hashes above are the actual local commits; no remote push was performed.
