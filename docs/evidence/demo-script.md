@@ -1,6 +1,14 @@
 # Area A1 Demonstration Script (5-8 minutes)
 
-## Preparation
+## Current availability
+
+Prompt 6 found no `.env`, no confirmed non-production Supabase target, no teammate business modules,
+and no local browser/screenshot automation executable. Therefore the live flow and screenshots are
+pending. The route map, FastAPI health/OpenAPI, and Flask pages were verified locally with injected
+fake/stub clients. The current automated result is 131 passed tests. Use the live flow below only
+after the manual verification gate in `docs/live-verification-status.md` passes.
+
+## Preparation for a live demo
 
 Use an approved non-production Supabase project with `schema.sql` and `seed.sql` applied. Start
 FastAPI and Flask, open Swagger and the UI, and keep the test command ready. Do not show `.env`.
@@ -64,7 +72,8 @@ not prove live PostgreSQL. Evidence targets: UI-13 and UI-14.
 
 ## Backup plan
 
-If Supabase is unavailable, do not pretend the workflow was live. Show the stub-backed Flask route
-verification, the fake-Supabase API tests, Swagger/OpenAPI, and the evidence tables. Run focused
-tests such as `python -m pytest -q backend/tests/test_order_api.py frontend/tests/test_order_routes.py`.
-State clearly that database screenshots and live RPC execution remain pending.
+If Supabase or browser automation is unavailable, do not pretend the workflow was live. Show the
+stub-backed Flask route verification, fake-Supabase API tests, Swagger/OpenAPI, and evidence tables.
+Run focused tests such as `python -m pytest -q backend/tests/test_order_api.py frontend/tests/test_order_routes.py`.
+State clearly that database screenshots and live RPC execution remain pending. This is the current
+Prompt 6 situation.
