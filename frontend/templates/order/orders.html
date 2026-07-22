@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Recent orders{% endblock %}
+
+{% block content %}
+  <div class="page-heading">
+    <div><p class="eyebrow">Operations</p><h1>Recent orders</h1><p>Review current statuses or continue an assessment.</p></div>
+    <a class="button button-primary" href="{{ url_for('orders.new_order') }}">New order</a>
+  </div>
+
+  <form method="get" class="card filter-bar" aria-label="Order filters">
+    <div class="field">
+      <label for="filter_customer_id">Customer</label>
+      <select id="filter_customer_id" name="customer_id">
+        <option value="">All customers</option>
+        {% for customer in customers %}
+          <option value="{{ customer.customer_id }}" {% if selected_customer_id == customer.customer_id|string %}selected{% endif %}>
+            #{{ customer.customer_id }} · {{ customer.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="filter_status">Status</label>
+      <select id="filter_status" name="status">
+        <option value="">All statuses</option>
+        {% for status in statuses %}<option value="{{ status }}" {% if selected_status == status %}selected{% endif %}>{{ status|status_label }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="button button-secondary" type="submit">Apply filters</button>
+    <a href="{{ url_for('orders.recent_orders') }}">Clear</a>
+  </form>
+  {% if filter_error %}<div class="alert alert-warning" role="alert">{{ filter_error }}</div>{% endif %}
+  {% if api_error %}<div class="alert alert-error" role="alert"><strong>Orders unavailable</strong><p>{{ api_error_message }}</p><small>Error code: {{ api_error.error_code }}</small></div>{% endif %}
+
+  {% if orders %}
+    <div class="card table-card">
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Order</th><th>Route</th><th>Customer / branch</th><th>Service</th><th>Status</th><th>Created</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for order in orders %}
+              <tr>
+                <td><strong>#{{ order.order_id }}</strong></td>
+                <td><span>{{ order.search_criteria_snapshot.pickup_location }}</span><small>to {{ order.search_criteria_snapshot.dropoff_location }}</small></td>
+                <td><span>Customer #{{ order.customer_id }}</span><small>Branch #{{ order.origin_branch_id }}</small></td>
+                <td>{{ order.search_criteria_snapshot.service_type or 'Needs clarification' }}</td>
+                <td>{{ status_badge(order.status) }}</td>
+                <td><time datetime="{{ order.created_at }}">{{ order.created_at|format_datetime }}</time></td>
+                <td>
+                  {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
+                    <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline-form js-protected-form">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                      <button class="text-button" type="submit">Assess</button>
+                    </form>
+                  {% else %}
+                    <a href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View result</a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% elif not api_error %}
+    <section class="card empty-state"><h2>No orders found</h2><p>Create an order or adjust the filters.</p><a class="button button-primary" href="{{ url_for('orders.new_order') }}">Create order</a></section>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>{% endblock %}

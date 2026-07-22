@@ -1,0 +1,5 @@
+{% macro status_badge(status) -%}
+  <span class="status-badge status-{{ status|lower|replace('_', '-') }}">
+    <span class="status-dot" aria-hidden="true"></span>{{ status|status_label }}
+  </span>
+{%- endmacro %}
