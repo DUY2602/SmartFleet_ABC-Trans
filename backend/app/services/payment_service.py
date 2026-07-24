@@ -133,7 +133,9 @@ class PaymentService:
         # Respect UNIQUE constraint on payments.order_id
         existing = _select_one(client, "payments", "order_id", request.order_id)
         if existing is not None:
-            raise BusinessError(409, "Payment already exists for this order", "PAYMENT_ALREADY_EXISTS")
+            raise BusinessError(
+                409, "Payment already exists for this order", "PAYMENT_ALREADY_EXISTS"
+            )
 
         payload = {
             "order_id": request.order_id,
