@@ -44,8 +44,11 @@ This system manages the complete 5-phase logistics workflow:
    access is needed. The health endpoint and default tests work without credentials.
 5. Run `backend/supabase/schema.sql`, followed by `backend/supabase/seed.sql`, in the
    Supabase SQL editor.
-6. Start the backend: `python -m uvicorn backend.app.main:app --reload`.
-7. Open Swagger UI at <http://127.0.0.1:8000/docs>.
+6. **Quick start (Windows):** Double-click `start.bat` to launch both servers at once.
+7. **Manual start:**
+   - Backend: `python -m uvicorn backend.app.main:app --reload`
+   - Frontend: `python -m frontend`
+8. Open Swagger UI at <http://127.0.0.1:8000/docs> or the web app at <http://127.0.0.1:5000>.
 
 ## Development Checks
 
