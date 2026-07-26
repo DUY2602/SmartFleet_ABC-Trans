@@ -15,6 +15,7 @@ class FakeTableQuery:
         self.table_name = table_name
         self.operation = "select"
         self.insert_payload: dict[str, Any] | None = None
+        self.update_payload: dict[str, Any] | None = None
         self.filters: list[tuple[str, Any]] = []
         self.ordering: list[tuple[str, bool]] = []
         self.row_limit: int | None = None
@@ -26,6 +27,11 @@ class FakeTableQuery:
     def insert(self, payload: dict[str, Any]) -> "FakeTableQuery":
         self.operation = "insert"
         self.insert_payload = deepcopy(payload)
+        return self
+
+    def update(self, payload: dict[str, Any]) -> "FakeTableQuery":
+        self.operation = "update"
+        self.update_payload = deepcopy(payload)
         return self
 
     def eq(self, column: str, value: Any) -> "FakeTableQuery":
@@ -48,6 +54,9 @@ class FakeTableQuery:
         if self.operation == "insert":
             inserted = self.client.insert_row(self.table_name, self.insert_payload or {})
             return FakeResponse([inserted])
+        if self.operation == "update":
+            updated = self.client.update_rows(self.table_name, self.update_payload or {}, self.filters)
+            return FakeResponse(updated)
 
         rows = [deepcopy(row) for row in self.client.tables[self.table_name]]
         for column, value in self.filters:
@@ -84,6 +93,8 @@ class FakeSupabase:
         "orders": "order_id",
         "order_assessments": "assessment_id",
         "vehicles": "vehicle_id",
+        "drivers": "driver_id",
+        "dispatch_assignments": "assignment_id",
         "payments": "payment_id",
         "shipments": "shipment_id",
     }
@@ -117,6 +128,13 @@ class FakeSupabase:
             client.vehicle(4, 1, 100, "MAINTENANCE"),
             client.vehicle(5, 2, 50, "AVAILABLE"),
         ]
+        client.tables["drivers"] = [
+            client.driver(1, "Tran Van A", "B2", "AVAILABLE", 1),
+            client.driver(2, "Le Thi B", "C", "AVAILABLE", 1),
+            client.driver(3, "Pham Van C", "B2", "ASSIGNED", 1),
+            client.driver(4, "Hoang Van D", "C", "OFF_DUTY", 1),
+            client.driver(5, "Nguyen Van E", "B2", "AVAILABLE", 2),
+        ]
         return client
 
     def timestamp(self, offset: int = 0) -> str:
@@ -145,10 +163,22 @@ class FakeSupabase:
         row.setdefault(id_column, self.next_id(table_name))
         now = self.next_timestamp()
         row.setdefault("created_at", now)
-        if table_name in {"customers", "branches", "orders", "vehicles", "payments", "shipments"}:
+        if table_name in {"customers", "branches", "orders", "vehicles", "drivers", "payments", "shipments"}:
             row.setdefault("updated_at", now)
+        if table_name == "dispatch_assignments":
+            row.setdefault("assignment_timestamp", now)
         self.tables[table_name].append(row)
         return deepcopy(row)
+
+    def update_rows(self, table_name: str, payload: dict[str, Any], filters: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+        updated = []
+        for row in self.tables[table_name]:
+            match = all(row.get(col) == val for col, val in filters)
+            if match:
+                row.update(deepcopy(payload))
+                row["updated_at"] = self.next_timestamp()
+                updated.append(deepcopy(row))
+        return updated
 
     def customer(
         self, customer_id: int, name: str, account_class: str, credit_limit: float
@@ -178,6 +208,19 @@ class FakeSupabase:
             "vehicle_id": vehicle_id,
             "plate_number": f"TEST-{vehicle_id:03d}",
             "capacity_volume": capacity,
+            "status": status,
+            "branch_id": branch_id,
+            "created_at": self.timestamp(),
+            "updated_at": self.timestamp(),
+        }
+
+    def driver(
+        self, driver_id: int, full_name: str, license_class: str, status: str, branch_id: int
+    ) -> dict[str, Any]:
+        return {
+            "driver_id": driver_id,
+            "full_name": full_name,
+            "license_class": license_class,
             "status": status,
             "branch_id": branch_id,
             "created_at": self.timestamp(),
