@@ -42,12 +42,28 @@ class BranchListData(BaseModel):
     branches: list[BranchResponse]
 
 
+GOODS_TYPES = {"DOCUMENT", "ELECTRONICS", "FURNITURE", "FOOD", "OTHER"}
+
+
 class SearchCriteriaRequest(BaseModel):
     pickup_location: str
     dropoff_location: str
     weight_kg: float = Field(gt=0)
     volume_m3: float = Field(gt=0)
     service_type: str | None = None
+    goods_type: str | None = None
+
+    @field_validator("goods_type")
+    @classmethod
+    def normalize_goods_type(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        if not normalized:
+            return None
+        if normalized not in GOODS_TYPES:
+            raise ValueError(f"Goods type must be one of: {', '.join(sorted(GOODS_TYPES))}")
+        return normalized
 
     @field_validator("pickup_location", "dropoff_location")
     @classmethod

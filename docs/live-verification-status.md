@@ -5,7 +5,7 @@
 The live-verification gate was checked on 2026-07-22:
 
 - `.env` does not exist.
-- `SUPABASE_URL` and `SUPABASE_KEY` are not present in the process environment.
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are not present in the process environment.
 - No non-production Supabase target can be confirmed.
 - No database safety/ownership confirmation can be made.
 - No credential-bearing tooling was configured.

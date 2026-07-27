@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}New delivery request{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+  <div class="mb-8">
+    <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Shipping</p>
+    <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">New delivery request</h1>
+    <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Tell us where to pick up, where to drop off, and what you're shipping.</p>
+  </div>
+
+  {% if api_error %}
+    <div class="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
+      <p class="font-semibold">Service unavailable</p>
+      <p class="mt-1">{{ api_error_message }}</p>
+      <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+    </div>
+  {% endif %}
+
+  <form method="post" class="js-protected-form" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="customer_id" value="{{ selected_customer_id }}">
+    <input type="hidden" name="origin_branch_id" value="{{ default_branch_id }}">
+    <input type="hidden" name="service_type" value="STANDARD">
+
+    <div class="grid gap-8 lg:grid-cols-[1.3fr_0.7fr]">
+      <div class="grid gap-6">
+        <div class="rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex items-center gap-3">
+            <div class="grid h-9 w-9 place-items-center rounded-xl bg-success-100">
+              <svg class="h-5 w-5 text-success-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+            </div>
+            <div>
+              <h2 class="font-display text-lg font-semibold text-ink-950">Pickup &amp; drop-off</h2>
+              <p class="text-xs text-ink-500">Where should we collect and deliver?</p>
+            </div>
+          </div>
+          <div class="mt-6 grid gap-5">
+            <div class="grid gap-2">
+              <label class="text-sm font-semibold text-ink-800" for="pickup_location">Pickup address</label>
+              <div class="relative">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-success-500">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+                </div>
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="street-address" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1">
+              </div>
+              {% for error in field_errors.get('pickup_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
+
+            <div class="relative flex items-center justify-center">
+              <div class="h-6 w-0.5 rounded-full bg-ink-200"></div>
+            </div>
+
+            <div class="grid gap-2">
+              <label class="text-sm font-semibold text-ink-800" for="dropoff_location">Drop-off address</label>
+              <div class="relative">
+                <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-danger-500">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                </div>
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="street-address" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh">
+              </div>
+              {% for error in field_errors.get('dropoff_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm sm:p-8">
+          <div class="flex items-center gap-3">
+            <div class="grid h-9 w-9 place-items-center rounded-xl bg-brand-100">
+              <svg class="h-5 w-5 text-brand-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/></svg>
+            </div>
+            <div>
+              <h2 class="font-display text-lg font-semibold text-ink-950">Package details</h2>
+              <p class="text-xs text-ink-500">What are you shipping?</p>
+            </div>
+          </div>
+          <div class="mt-6 grid gap-5 sm:grid-cols-2">
+            <div class="grid gap-2">
+              <label class="text-sm font-semibold text-ink-800" for="goods_type">Package type</label>
+              <select class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="goods_type" name="goods_type" required>
+                <option value="">Select type</option>
+                <option value="DOCUMENT" {% if form_values.get('goods_type') == 'DOCUMENT' %}selected{% endif %}>Document</option>
+                <option value="ELECTRONICS" {% if form_values.get('goods_type') == 'ELECTRONICS' %}selected{% endif %}>Electronics</option>
+                <option value="FURNITURE" {% if form_values.get('goods_type') == 'FURNITURE' %}selected{% endif %}>Furniture</option>
+                <option value="FOOD" {% if form_values.get('goods_type') == 'FOOD' %}selected{% endif %}>Food</option>
+                <option value="OTHER" {% if form_values.get('goods_type') == 'OTHER' %}selected{% endif %}>Other</option>
+              </select>
+              {% for error in field_errors.get('goods_type', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="grid gap-2">
+              <label class="text-sm font-semibold text-ink-800" for="weight_kg">Weight</label>
+              <div class="relative">
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="weight_kg" name="weight_kg" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('weight_kg', '') }}" placeholder="0">
+                <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-sm text-ink-500">kg</span>
+              </div>
+              {% for error in field_errors.get('weight_kg', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
+            <div class="grid gap-2 sm:col-span-2">
+              <label class="text-sm font-semibold text-ink-800" for="volume_m3">Estimated size</label>
+              <div class="relative">
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="volume_m3" name="volume_m3" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('volume_m3', '') }}" placeholder="0">
+                <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-sm text-ink-500">m³</span>
+              </div>
+              {% for error in field_errors.get('volume_m3', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <button class="inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-800 px-7 py-3.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-400 sm:w-auto" type="submit">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          Request delivery
+        </button>
+      </div>
+
+      <aside class="grid gap-6">
+        <div class="overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-sm">
+          <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-6 py-6">
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">Trip summary</p>
+            <p class="mt-1 font-display text-xl font-bold text-white">Delivery preview</p>
+          </div>
+          <div class="px-6 py-5">
+            <div class="flex items-center gap-4">
+              <div class="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-brand-100">
+                <svg class="h-7 w-7 text-brand-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-ink-950">New delivery</p>
+                <p class="text-xs text-ink-500">Standard service</p>
+              </div>
+            </div>
+            <div class="mt-5 grid gap-4 js-route-preview">
+              <div class="flex gap-3">
+                <div class="flex flex-col items-center">
+                  <span class="grid h-6 w-6 place-items-center rounded-full bg-success-100 text-xs font-bold text-success-600">A</span>
+                  <div class="my-1 w-0.5 flex-1 rounded-full bg-gradient-to-b from-success-400 to-brand-400"></div>
+                  <span class="grid h-6 w-6 place-items-center rounded-full bg-danger-100 text-xs font-bold text-danger-600">B</span>
+                </div>
+                <div class="min-w-0 flex-1 pb-5 pt-0.5">
+                  <p class="text-sm font-semibold text-ink-950">Pickup</p>
+                  <p class="truncate text-xs text-ink-500" id="preview-pickup-value">Not specified</p>
+                  <p class="mt-4 text-sm font-semibold text-ink-950">Drop-off</p>
+                  <p class="truncate text-xs text-ink-500" id="preview-dropoff-value">Not specified</p>
+                </div>
+              </div>
+            </div>
+            <div class="mt-5 space-y-3 border-t border-ink-200/60 pt-5">
+              <div class="flex items-center justify-between text-sm">
+                <span class="text-ink-600">Package</span>
+                <span class="font-semibold text-ink-900" id="preview-goods">—</span>
+              </div>
+              <div class="flex items-center justify-between text-sm">
+                <span class="text-ink-600">Weight</span>
+                <span class="font-semibold text-ink-900" id="preview-weight">—</span>
+              </div>
+              <div class="flex items-center justify-between text-sm">
+                <span class="text-ink-600">Size</span>
+                <span class="font-semibold text-ink-900" id="preview-volume">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Good to know</p>
+          <ul class="mt-4 space-y-3 text-sm text-ink-700">
+            <li class="flex gap-3">
+              <span class="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded bg-brand-100 text-[10px] font-bold text-brand-700">i</span>
+              Standard delivery service with automated dispatch.
+            </li>
+            <li class="flex gap-3">
+              <span class="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded bg-brand-100 text-[10px] font-bold text-brand-700">i</span>
+              Your request will be reviewed and confirmed by operations.
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
+{% endblock %}

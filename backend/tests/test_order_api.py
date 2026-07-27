@@ -74,6 +74,7 @@ def test_valid_order_creation_persists_normalized_fields(
         "weight_kg": 120.0,
         "volume_m3": 8.0,
         "service_type": "EXPRESS",
+        "goods_type": None,
     }
     assert fake_supabase.tables["orders"][0]["status"] == "PENDING_APPROVAL"
 

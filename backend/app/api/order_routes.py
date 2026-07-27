@@ -27,6 +27,25 @@ PositiveOrderId = Annotated[int, Path(gt=0)]
 PositiveCustomerIdQuery = Annotated[int | None, Query(gt=0)]
 
 
+PositiveCustomerId = Annotated[int, Path(gt=0)]
+
+
+@router.get(
+    "/customers/{customer_id}",
+    response_model=ApiResponse[CustomerResponse],
+    tags=["Customers"],
+    summary="Get a customer by ID",
+)
+def get_customer(
+    customer_id: PositiveCustomerId, client: SupabaseDependency
+) -> ApiResponse[CustomerResponse]:
+    customer = order_service.get_customer(client, customer_id)
+    return success_response(
+        CustomerResponse.model_validate(customer.model_dump()),
+        "Customer retrieved successfully",
+    )
+
+
 @router.post(
     "/customers",
     status_code=status.HTTP_201_CREATED,

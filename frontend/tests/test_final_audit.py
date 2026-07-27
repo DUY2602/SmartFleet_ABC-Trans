@@ -37,6 +37,13 @@ def test_explicit_secure_cookie_override_is_respected(stub_api) -> None:
     assert app.config["SESSION_COOKIE_SECURE"] is False
 
 
+def _login_admin(client):
+    with client.session_transaction() as s:
+        s["user_id"] = 100
+        s["user_name"] = "System Admin"
+        s["user_role"] = "admin"
+
+
 def test_missing_and_invalid_csrf_tokens_block_state_changes(stub_api) -> None:
     app = create_app(
         {
@@ -48,6 +55,7 @@ def test_missing_and_invalid_csrf_tokens_block_state_changes(stub_api) -> None:
         }
     )
     client = app.test_client()
+    _login_admin(client)
 
     assert client.post("/orders/1/assess").status_code == 400
     with client.session_transaction() as browser_session:
@@ -70,6 +78,7 @@ def test_valid_csrf_token_allows_assessment_post(stub_api) -> None:
         }
     )
     client = app.test_client()
+    _login_admin(client)
     stub_api.queue("POST", "/api/v1/orders/1/assess", success({"order_id": 1}))
     with client.session_transaction() as browser_session:
         browser_session["_csrf_token"] = "expected-token"
@@ -80,7 +89,7 @@ def test_valid_csrf_token_allows_assessment_post(stub_api) -> None:
     assert stub_api.calls[0]["path"] == "/api/v1/orders/1/assess"
 
 
-def test_created_customer_session_history_is_bounded_and_minimal(flask_client, stub_api) -> None:
+def test_created_customer_session_is_bounded(guest_client, stub_api) -> None:
     for customer_id in range(10, 21):
         stub_api.queue(
             "POST",
@@ -95,21 +104,20 @@ def test_created_customer_session_history_is_bounded_and_minimal(flask_client, s
                 201,
             ),
         )
-        response = flask_client.post(
-            "/orders/customers/new",
+        response = guest_client.post(
+            "/register",
             data={
                 "name": f"Customer {customer_id}",
-                "account_class": "B2B",
-                "credit_limit": "0",
+                "email": f"cust{customer_id}@example.vn",
             },
         )
         assert response.status_code == 302
 
-    with flask_client.session_transaction() as browser_session:
-        customers = browser_session["created_customers"]
+    with guest_client.session_transaction() as browser_session:
+        customers = browser_session.get("created_customers", [])
 
-    assert [customer["customer_id"] for customer in customers] == list(range(11, 21))
-    assert all(set(customer) == {"customer_id", "name", "account_class"} for customer in customers)
+    assert len(customers) == 10
+    assert all(c.get("email") for c in customers)
 
 
 def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api) -> None:

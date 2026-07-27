@@ -27,7 +27,7 @@ Tracking/POD, and Reporting business routes are not yet implemented.
 ## Running
 
 ```bash
-python -m uvicorn backend.app.main:app --reload
+python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 
 The API targets Python 3.12. From the repository root, install dependencies with:
@@ -36,9 +36,13 @@ The API targets Python 3.12. From the repository root, install dependencies with
 python -m pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` before configuring database access. Supabase credentials are
-optional for application startup and `/health`, but required when a route invokes the database
-dependency. Swagger UI is available at <http://127.0.0.1:8000/docs>.
+Copy `.env.example` to `.env` before configuring database access. Use a server-side
+`SUPABASE_SERVICE_ROLE_KEY` for the backend. Supabase credentials are optional for application
+startup and `/health`, but required when a route invokes the database dependency. Swagger UI is
+available at <http://127.0.0.1:8000/docs>.
+
+If `8000` is already occupied, run the API on another port, for example `--port 8001`, and set
+`BACKEND_PORT` plus `FASTAPI_URL` to match.
 
 Run the shared foundation checks with:
 

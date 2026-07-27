@@ -1,5 +1,14 @@
 {% macro status_badge(status) -%}
-  <span class="status-badge status-{{ status|lower|replace('_', '-') }}">
-    <span class="status-dot" aria-hidden="true"></span>{{ status|status_label }}
+  {% if status in ['APPROVED_PENDING_PAYMENT', 'CONFIRMED_FOR_DISPATCH', 'DISPATCHED', 'COMPLETED'] %}
+    {% set badge_classes = 'bg-emerald-50 text-emerald-800 ring-emerald-200' %}
+  {% elif status in ['PENDING_CLARIFICATION', 'PENDING_APPROVAL'] %}
+    {% set badge_classes = 'bg-amber-50 text-amber-800 ring-amber-200' %}
+  {% elif status == 'REJECTED' %}
+    {% set badge_classes = 'bg-rose-50 text-rose-800 ring-rose-200' %}
+  {% else %}
+    {% set badge_classes = 'bg-brand-100 text-brand-800 ring-brand-200' %}
+  {% endif %}
+  <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset {{ badge_classes }}">
+    <span class="h-2 w-2 rounded-full bg-current" aria-hidden="true"></span>{{ status|status_label }}
   </span>
 {%- endmacro %}

@@ -12,9 +12,16 @@ from flask import (
 )
 
 from frontend.api_client import ApiClient, ApiResult
-from frontend.security import csrf_is_valid
+from frontend.security import csrf_is_valid, get_current_user, is_admin, is_authenticated
 
 order_bp = Blueprint("orders", __name__, url_prefix="/orders")
+
+
+@order_bp.before_request
+def require_auth():
+    if is_authenticated():
+        return None
+    return redirect(url_for("auth.login", next=request.full_path))
 
 
 def _api() -> ApiClient:
@@ -81,6 +88,11 @@ def _branches() -> tuple[list[dict[str, Any]], ApiResult | None]:
     return result.data["branches"], None
 
 
+def _first_branch_id() -> int | None:
+    branches, _ = _branches()
+    return branches[0]["branch_id"] if branches else None
+
+
 def _render_order_form(
     *,
     form_values: dict[str, Any] | None = None,
@@ -93,6 +105,26 @@ def _render_order_form(
     selected_customer_id = request.args.get("customer_id")
     if form_values and form_values.get("customer_id"):
         selected_customer_id = str(form_values["customer_id"])
+    user = get_current_user()
+    is_self = user is not None and not is_admin()
+    if is_self and selected_customer_id is None:
+        selected_customer_id = str(user["user_id"])
+    if is_self:
+        return (
+            render_template(
+                "order/customer_order.html",
+                form_values=form_values or {},
+                field_errors=field_errors or {},
+                api_error=visible_error,
+                api_error_message=_safe_error_message(visible_error) if visible_error else None,
+                selected_customer_id=selected_customer_id,
+                default_branch_id=_first_branch_id() or 1,
+                form_enabled=bool(branches),
+            ),
+            status_code
+            if api_error
+            else (_failure_status(branch_error) if branch_error else status_code),
+        )
     return (
         render_template(
             "order/search.html",
@@ -145,6 +177,7 @@ def new_order():
         )
 
     service_type = values.get("service_type", "").strip() or None
+    goods_type = values.get("goods_type", "").strip() or None
     payload = {
         "customer_id": customer_id,
         "origin_branch_id": branch_id,
@@ -154,6 +187,7 @@ def new_order():
             "weight_kg": numeric_values["weight_kg"],
             "volume_m3": numeric_values["volume_m3"],
             "service_type": service_type,
+            "goods_type": goods_type,
         },
     }
     result = _api().post("/api/v1/orders", json=payload)
@@ -308,59 +342,4 @@ def recent_orders():
     )
 
 
-@order_bp.route("/customers/new", methods=["GET", "POST"])
-def new_customer():
-    if request.method == "GET":
-        return render_template("order/customer_form.html", form_values={}, field_errors={})
-    if not csrf_is_valid():
-        return render_template("error.html", message="The form expired. Please try again."), 400
 
-    values = request.form.to_dict()
-    try:
-        credit_limit = float(values.get("credit_limit", "0"))
-    except ValueError:
-        return (
-            render_template(
-                "order/customer_form.html",
-                form_values=values,
-                field_errors={"credit_limit": ["Enter a valid number."]},
-            ),
-            422,
-        )
-    result = _api().post(
-        "/api/v1/customers",
-        json={
-            "name": values.get("name", ""),
-            "account_class": values.get("account_class", ""),
-            "credit_limit": credit_limit,
-        },
-    )
-    if not result.success:
-        return (
-            render_template(
-                "order/customer_form.html",
-                form_values=values,
-                field_errors=_field_errors(result),
-                api_error=result,
-                api_error_message=_safe_error_message(result),
-            ),
-            _failure_status(result, recoverable_form=True),
-        )
-    if not isinstance(result.data, dict) or not isinstance(result.data.get("customer_id"), int):
-        return render_template("error.html"), 503
-
-    minimal_customer = {
-        "customer_id": result.data["customer_id"],
-        "name": str(result.data.get("name", "Customer")),
-        "account_class": str(result.data.get("account_class", "")),
-    }
-    created = [
-        customer
-        for customer in session.get("created_customers", [])
-        if customer.get("customer_id") != minimal_customer["customer_id"]
-    ]
-    session["created_customers"] = (created + [minimal_customer])[-10:]
-    flash("Customer created successfully.", "success")
-    return redirect(
-        url_for("orders.new_order", customer_id=minimal_customer["customer_id"])
-    )

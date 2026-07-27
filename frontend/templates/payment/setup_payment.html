@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Payment setup{% endblock %}
+
+{% block content %}
+  <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Payment</p>
+      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Payment method</h1>
+      <p class="mt-3 text-sm leading-7 text-ink-600">Choose how to pay for order <strong>#{{ order.order_id }}</strong>.</p>
+    </div>
+
+    <div class="mt-8 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
+      {% if order.status != 'APPROVED_PENDING_PAYMENT' %}
+        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">
+          This order is <strong>{{ order.status|status_label }}</strong>. Payment setup requires <strong>Approved pending payment</strong> status.
+        </div>
+      {% elif method %}
+        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900" role="alert">
+          Payment method already configured: <strong>{{ method.method_type }}</strong>.
+        </div>
+        <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Continue to payment</a>
+      {% else %}
+        {% if api_error %}
+          <div class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
+            <strong class="block">Error</strong>
+            <p class="mt-1">{{ api_error_message }}</p>
+            <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code }}</small>
+          </div>
+        {% endif %}
+
+        <form method="post" class="grid gap-6">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <fieldset>
+            <legend class="text-sm font-semibold text-ink-800">Select payment method</legend>
+            <div class="mt-4 grid gap-4 md:grid-cols-3">
+              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
+                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="GATEWAY" required>
+                <div>
+                  <strong class="block text-sm font-semibold text-ink-950">Gateway</strong>
+                  <small class="text-xs text-ink-500">Pay via card or online gateway</small>
+                </div>
+              </label>
+              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
+                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="COD" required>
+                <div>
+                  <strong class="block text-sm font-semibold text-ink-950">Cash on Delivery</strong>
+                  <small class="text-xs text-ink-500">Pay on delivery</small>
+                </div>
+              </label>
+              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
+                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="POSTPAID" required>
+                <div>
+                  <strong class="block text-sm font-semibold text-ink-950">Postpaid</strong>
+                  <small class="text-xs text-ink-500">Net 30 terms</small>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+          <div class="flex items-center gap-3">
+            <button class="inline-flex rounded-full bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Continue</button>
+            <a class="rounded-full px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Cancel</a>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

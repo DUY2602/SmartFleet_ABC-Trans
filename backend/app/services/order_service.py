@@ -74,6 +74,13 @@ def _select_one(
     return rows[0] if rows else None
 
 
+def get_customer(client: SupabaseClientProtocol, customer_id: int) -> Customer:
+    row = _select_one(client, "customers", "customer_id", customer_id)
+    if row is None:
+        raise BusinessError(404, "Customer not found", "CUSTOMER_NOT_FOUND")
+    return _validated(Customer, row, "validating customer")
+
+
 def create_customer(
     client: SupabaseClientProtocol, request: CustomerCreateRequest
 ) -> Customer:

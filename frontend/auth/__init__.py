@@ -1,0 +1,1 @@
+"""Authentication frontend package."""

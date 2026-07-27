@@ -52,6 +52,26 @@ def flask_app(stub_api: StubApiClient):
 
 @pytest.fixture
 def flask_client(flask_app):
+    client = flask_app.test_client()
+    with client.session_transaction() as browser_session:
+        browser_session["user_id"] = 100
+        browser_session["user_name"] = "System Admin"
+        browser_session["user_role"] = "admin"
+    return client
+
+
+@pytest.fixture
+def customer_client(flask_app):
+    client = flask_app.test_client()
+    with client.session_transaction() as browser_session:
+        browser_session["user_id"] = 1
+        browser_session["user_name"] = "Nguyen Minh Anh"
+        browser_session["user_role"] = "customer"
+    return client
+
+
+@pytest.fixture
+def guest_client(flask_app):
     return flask_app.test_client()
 
 

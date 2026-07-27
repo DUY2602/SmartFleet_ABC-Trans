@@ -1,8 +1,12 @@
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% if messages %}
-    <div class="flash-stack" aria-live="polite">
+    <div class="mx-auto w-full max-w-7xl px-4 pt-4 sm:px-6 lg:px-8" aria-live="polite">
       {% for category, message in messages %}
-        <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+        <div class="mb-3 rounded-2xl border px-4 py-3 text-sm font-medium shadow-sm
+          {% if category == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-900{% elif category == 'warning' %}border-amber-200 bg-amber-50 text-amber-900{% else %}border-rose-200 bg-rose-50 text-rose-900{% endif %}"
+          role="status">
+          {{ message }}
+        </div>
       {% endfor %}
     </div>
   {% endif %}

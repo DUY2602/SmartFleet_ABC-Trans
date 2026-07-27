@@ -1,5 +1,3 @@
-from functools import lru_cache
-
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -16,6 +14,9 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:5000", validation_alias="FRONTEND_URL"
     )
     supabase_url: str | None = Field(default=None, validation_alias="SUPABASE_URL")
+    supabase_service_role_key: str | None = Field(
+        default=None, validation_alias="SUPABASE_SERVICE_ROLE_KEY"
+    )
     supabase_key: str | None = Field(default=None, validation_alias="SUPABASE_KEY")
 
     model_config = SettingsConfigDict(
@@ -25,6 +26,12 @@ class Settings(BaseSettings):
     )
 
 
-@lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def _clear_settings_cache() -> None:
+    return None
+
+
+get_settings.cache_clear = _clear_settings_cache  # type: ignore[attr-defined]

@@ -39,6 +39,10 @@ are not implemented or claimed.
 4. Run `seed.sql` in full.
 5. Copy the project URL and an appropriate server-side key into the local `.env` file.
 
+The current `schema.sql` includes development grants for the `anon` role so the existing server-side
+API can read and write the demo tables without hitting permission errors. Re-run the schema after any
+changes to refresh those grants in your Supabase project.
+
 The seed uses deterministic integer IDs and advances the associated identity sequences. It does
 not create orders, payments, shipments, credentials, or production-like secrets.
 

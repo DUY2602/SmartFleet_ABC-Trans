@@ -6,3 +6,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+.codex
+.opencode
+# Tailwind CSS build
+frontend/static/css/tailwind.css

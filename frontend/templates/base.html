@@ -3,33 +3,111 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="ABC-Trans SmartFM order and assessment workspace">
-    <title>{% block title %}Area A1{% endblock %} · ABC-Trans SmartFM</title>
+    <meta name="description" content="SmartFleet Logistics - Fleet management and logistics operations platform">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <title>{% block title %}SmartFleet Logistics{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     {% block head %}{% endblock %}
   </head>
-  <body>
-    <header class="site-header">
-      <div class="shell header-content">
-        <a class="brand" href="{{ url_for('orders.new_order') }}" aria-label="ABC-Trans SmartFM home">
-          <span class="brand-mark" aria-hidden="true">AT</span>
-          <span><strong>ABC-Trans</strong><small>SmartFM · Area A1</small></span>
-        </a>
-        <nav aria-label="Primary navigation">
-          <a href="{{ url_for('orders.new_order') }}">New order</a>
-          <a href="{{ url_for('orders.recent_orders') }}">Recent orders</a>
-          <a href="{{ url_for('orders.new_customer') }}">New customer</a>
-        </nav>
-      </div>
-    </header>
+  <body class="bg-ink-50 font-body text-ink-900 antialiased">
+    <a class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-700 focus:shadow-soft" href="#main-content">Skip to content</a>
 
-    <main class="shell page-content" id="main-content">
+    {% if is_authenticated() %}
+      {% set user = get_current_user() %}
+      <header class="sticky top-0 z-40 border-b border-ink-200/60 bg-white/90 backdrop-blur-lg">
+        <div class="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
+          <a class="flex items-center gap-2.5 text-ink-900 transition hover:opacity-80" href="{{ url_for('dashboard.index') }}">
+            <span class="grid h-8 w-8 place-items-center rounded-lg bg-brand-700 text-xs font-bold tracking-wider text-white">SF</span>
+            <strong class="font-display text-base font-semibold">SmartFleet</strong>
+          </a>
+          <nav class="hidden items-center gap-0.5 md:flex">
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('dashboard.index') }}">Dashboard</a>
+            {% if user.role == 'admin' %}
+              <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('orders.recent_orders') }}">Orders</a>
+            {% else %}
+              <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('customer.index') }}">Account</a>
+            {% endif %}
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('orders.new_order') }}">New order</a>
+          </nav>
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 py-1.5 shadow-soft">
+              <span class="grid h-6 w-6 place-items-center rounded-md bg-brand-100 text-xs font-bold text-brand-700">{{ user.name[0] }}</span>
+              <span class="hidden text-sm font-medium text-ink-800 sm:block">{{ user.name }}</span>
+            </div>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="rounded-lg px-3 py-2 text-sm font-medium text-ink-500 transition hover:bg-danger-100 hover:text-danger-600" type="submit">Logout</button>
+            </form>
+          </div>
+        </div>
+      </header>
+    {% else %}
+      <header class="sticky top-0 z-40 border-b border-ink-200/50 bg-white/85 backdrop-blur-lg">
+        <div class="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+          <a class="flex items-center gap-2.5" href="{{ url_for('main.index') }}">
+            <span class="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-700 to-brand-600 text-sm font-bold tracking-wider text-white shadow-glow">SF</span>
+            <span class="flex flex-col">
+              <strong class="font-display text-base font-semibold leading-tight text-ink-900">SmartFleet</strong>
+              <span class="text-[10px] font-medium uppercase tracking-[0.2em] text-ink-500">Logistics platform</span>
+            </span>
+          </a>
+          <nav class="hidden items-center gap-1 md:flex">
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}">Home</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.services') }}">Services</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.about') }}">About</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.contact') }}">Contact</a>
+          </nav>
+          <div class="flex items-center gap-2">
+            <a class="rounded-lg px-4 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100" href="{{ url_for('auth.login') }}">Sign in</a>
+            <a class="rounded-lg bg-gradient-to-r from-brand-700 to-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-soft transition hover:from-brand-600 hover:to-brand-500 hover:shadow-glow" href="{{ url_for('auth.register') }}">Get started</a>
+          </div>
+        </div>
+      </header>
+    {% endif %}
+
+    <main id="main-content">
       {% include "components/flash_messages.html" %}
       {% block content %}{% endblock %}
     </main>
 
-    <footer class="site-footer">
-      <div class="shell">ABC-Trans Smart Fleet Management · Area A1 by Nguyen Hoang Long</div>
+    <footer class="border-t border-ink-200/60 bg-white">
+      <div class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div class="grid gap-8 lg:grid-cols-4">
+          <div class="lg:col-span-2">
+            <div class="flex items-center gap-2.5">
+              <span class="grid h-8 w-8 place-items-center rounded-lg bg-brand-700 text-xs font-bold tracking-wider text-white">SF</span>
+              <strong class="font-display text-base font-semibold text-ink-900">SmartFleet Logistics</strong>
+            </div>
+            <p class="mt-3 max-w-md text-sm leading-6 text-ink-600">Enterprise fleet management platform for modern logistics operations. Track, dispatch, and manage your fleet with real-time visibility.</p>
+          </div>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Platform</p>
+            <ul class="mt-4 space-y-2">
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}">Home</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.services') }}">Services</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.about') }}">About</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.contact') }}">Contact</a></li>
+            </ul>
+          </div>
+          {% if is_authenticated() %}
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Operations</p>
+              <ul class="mt-4 space-y-2">
+                <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('dashboard.index') }}">Dashboard</a></li>
+                <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('orders.new_order') }}">New order</a></li>
+                <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('customer.index') }}">Account</a></li>
+                <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('orders.recent_orders') }}">Orders</a></li>
+              </ul>
+            </div>
+          {% endif %}
+        </div>
+        <div class="mt-10 border-t border-ink-200/60 pt-6 text-center text-xs text-ink-500">
+          &copy; {{ now().year if now is defined else '2026' }} SmartFleet Logistics. All rights reserved.
+        </div>
+      </div>
     </footer>
     {% block scripts %}{% endblock %}
   </body>

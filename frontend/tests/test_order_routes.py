@@ -285,54 +285,6 @@ def test_recent_order_filters_are_passed_to_backend(
     assert stub_api.calls[0]["params"] == expected_params
 
 
-def test_new_customer_success_stores_minimal_session_choice(flask_client, stub_api) -> None:
-    stub_api.queue(
-        "POST",
-        "/api/v1/customers",
-        success(
-            {
-                "customer_id": 12,
-                "name": "New Customer",
-                "account_class": "B2B",
-                "credit_limit": 1000,
-                "created_at": "2026-07-22T00:00:00+00:00",
-                "updated_at": "2026-07-22T00:00:00+00:00",
-            },
-            201,
-        ),
-    )
-
-    response = flask_client.post(
-        "/orders/customers/new",
-        data={"name": "New Customer", "account_class": "B2B", "credit_limit": "1000"},
-    )
-
-    assert response.status_code == 302
-    assert response.headers["Location"].endswith("/orders/new?customer_id=12")
-    with flask_client.session_transaction() as browser_session:
-        assert browser_session["created_customers"] == [
-            {"customer_id": 12, "name": "New Customer", "account_class": "B2B"}
-        ]
-
-
-def test_new_customer_validation_preserves_values(flask_client, stub_api) -> None:
-    details = [{"loc": ["body", "name"], "msg": "Customer name must not be blank"}]
-    stub_api.queue(
-        "POST",
-        "/api/v1/customers",
-        failure(422, "VALIDATION_ERROR", "Validation failed", details),
-    )
-
-    response = flask_client.post(
-        "/orders/customers/new",
-        data={"name": "Original value", "account_class": "B2B", "credit_limit": "10"},
-    )
-
-    assert response.status_code == 422
-    assert b"Original value" in response.data
-    assert b"Customer name must not be blank" in response.data
-
-
 def test_backend_unavailable_does_not_expose_exception_text(
     flask_client, stub_api, branches_result
 ) -> None:

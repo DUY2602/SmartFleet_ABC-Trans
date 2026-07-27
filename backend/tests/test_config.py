@@ -25,10 +25,15 @@ def test_supabase_dependency_fails_only_when_invoked(monkeypatch) -> None:
     get_application_supabase_client.cache_clear()
     monkeypatch.setattr(
         "backend.app.core.supabase_client.get_settings",
-        lambda: SimpleNamespace(supabase_url=None, supabase_key=None),
+        lambda: SimpleNamespace(
+            supabase_url=None, supabase_service_role_key=None, supabase_key=None
+        ),
     )
 
-    with pytest.raises(SupabaseConfigurationError, match="SUPABASE_URL and SUPABASE_KEY"):
+    with pytest.raises(
+        SupabaseConfigurationError,
+        match="SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY",
+    ):
         get_supabase_client()
 
     get_application_supabase_client.cache_clear()

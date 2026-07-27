@@ -40,15 +40,18 @@ This system manages the complete 5-phase logistics workflow:
    ```
 
 3. Install dependencies: `python -m pip install -r requirements.txt`.
-4. Copy `.env.example` to `.env` and add server-side Supabase credentials when database
-   access is needed. The health endpoint and default tests work without credentials.
+4. Copy `.env.example` to `.env` and add a server-side `SUPABASE_SERVICE_ROLE_KEY` when database
+   access is needed. Set `ADMIN_PASSWORD` for the admin login screen. The health endpoint and
+   default tests work without credentials.
 5. Run `backend/supabase/schema.sql`, followed by `backend/supabase/seed.sql`, in the
    Supabase SQL editor.
 6. **Quick start (Windows):** Double-click `start.bat` to launch both servers at once.
 7. **Manual start:**
-   - Backend: `python -m uvicorn backend.app.main:app --reload`
+   - Backend: `python -m uvicorn backend.app.main:app --reload --port 8000`
    - Frontend: `python -m frontend`
 8. Open Swagger UI at <http://127.0.0.1:8000/docs> or the web app at <http://127.0.0.1:5000>.
+
+If port `8000` is already in use, either stop the process using it or start the backend on a different port, for example `--port 8001`, and update `FASTAPI_URL` accordingly.
 
 ## Development Checks
 
