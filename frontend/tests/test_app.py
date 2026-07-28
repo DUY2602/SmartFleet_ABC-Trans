@@ -26,11 +26,11 @@ def test_all_blueprints_are_registered(flask_app) -> None:
     assert "tracking" in flask_app.blueprints
 
 
-def test_root_redirects_authenticated_user_to_dashboard(flask_client) -> None:
+def test_root_shows_landing_page_for_authenticated_user(flask_client) -> None:
     response = flask_client.get("/")
 
-    assert response.status_code == 302
-    assert response.headers["Location"].endswith("/dashboard/")
+    assert response.status_code == 200
+    assert b"SmartFleet" in response.data
 
 
 def test_root_shows_landing_page_for_guest(guest_client) -> None:

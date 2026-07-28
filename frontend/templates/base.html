@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scroll-smooth">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,7 @@
     <title>{% block title %}SmartFleet Logistics{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
     {% block head %}{% endblock %}
   </head>
   <body class="bg-ink-50 font-body text-ink-900 antialiased">
@@ -19,28 +20,64 @@
       {% set user = get_current_user() %}
       <header class="sticky top-0 z-40 border-b border-ink-200/60 bg-white/90 backdrop-blur-lg">
         <div class="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
-          <a class="flex items-center gap-2.5 text-ink-900 transition hover:opacity-80" href="{{ url_for('dashboard.index') }}">
+          <a class="flex items-center gap-2.5 text-ink-900 transition hover:opacity-80" href="{{ url_for('main.index') }}">
             <span class="grid h-8 w-8 place-items-center rounded-lg bg-brand-700 text-xs font-bold tracking-wider text-white">SF</span>
             <strong class="font-display text-base font-semibold">SmartFleet</strong>
           </a>
           <nav class="hidden items-center gap-0.5 md:flex">
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('dashboard.index') }}">Dashboard</a>
-            {% if user.role == 'admin' %}
-              <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('orders.recent_orders') }}">Orders</a>
-            {% else %}
-              <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('customer.index') }}">Account</a>
-            {% endif %}
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('orders.new_order') }}">New order</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#home">Home</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#services">Services</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#about">About</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#contact">Contact</a>
           </nav>
-          <div class="flex items-center gap-3">
-            <div class="flex items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 py-1.5 shadow-soft">
-              <span class="grid h-6 w-6 place-items-center rounded-md bg-brand-100 text-xs font-bold text-brand-700">{{ user.name[0] }}</span>
+          <div class="relative">
+            <button onclick="toggleProfileDropdown()" id="profile-btn" class="flex items-center gap-2 rounded-lg border border-ink-200 bg-white px-3 py-1.5 shadow-soft transition hover:border-brand-200 hover:shadow-card" type="button">
+              <span class="grid h-7 w-7 place-items-center rounded-md bg-brand-700 text-white shadow-sm">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" style="fill:white"><path d="M12 12c2.485 0 4.5-2.015 4.5-4.5S14.485 3 12 3 7.5 5.015 7.5 7.5 9.515 12 12 12zm0 1.5c-3.315 0-6 2.685-6 6v.75c0 .414.336.75.75.75h10.5c.414 0 .75-.336.75-.75v-.75c0-3.315-2.685-6-6-6z"/></svg>
+              </span>
               <span class="hidden text-sm font-medium text-ink-800 sm:block">{{ user.name }}</span>
+              <svg class="h-4 w-4 text-ink-400 transition-transform duration-200" id="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="profile-dropdown" class="absolute right-0 top-full mt-2 w-56 origin-top-right rounded-xl border border-ink-200/60 bg-white shadow-lg ring-1 ring-black/5 hidden" style="z-index:50">
+              <div class="border-b border-ink-200/40 px-4 py-3">
+                <div class="flex items-center gap-3">
+                  <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-brand-700 text-white shadow-sm">
+                    <svg class="h-5 w-5" viewBox="0 0 24 24" style="fill:white"><path d="M12 12c2.485 0 4.5-2.015 4.5-4.5S14.485 3 12 3 7.5 5.015 7.5 7.5 9.515 12 12 12zm0 1.5c-3.315 0-6 2.685-6 6v.75c0 .414.336.75.75.75h10.5c.414 0 .75-.336.75-.75v-.75c0-3.315-2.685-6-6-6z"/></svg>
+                  </span>
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-ink-900">{{ user.name }}</p>
+                    <p class="text-xs text-ink-500">{{ 'Administrator' if user.role == 'admin' else 'Customer account' }}</p>
+                  </div>
+                </div>
+              </div>
+              <div class="p-1.5">
+                <a class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 transition hover:bg-brand-50 hover:text-brand-800" href="{{ url_for('dashboard.index') }}">
+                  <svg class="h-4 w-4 shrink-0 text-ink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                  <span>Dashboard</span>
+                </a>
+                <a class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 transition hover:bg-brand-50 hover:text-brand-800" href="{{ url_for('orders.new_order') }}">
+                  <svg class="h-4 w-4 shrink-0 text-ink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span>New order</span>
+                </a>
+                <a class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 transition hover:bg-brand-50 hover:text-brand-800" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) if user.role != 'admin' else url_for('orders.recent_orders') }}">
+                  <svg class="h-4 w-4 shrink-0 text-ink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span>Order history</span>
+                </a>
+                <a class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 transition hover:bg-brand-50 hover:text-brand-800" href="{{ url_for('customer.index') if user.role == 'customer' else url_for('dashboard.index') }}">
+                  <svg class="h-4 w-4 shrink-0 text-ink-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  <span>Account summary</span>
+                </a>
+              </div>
+              <div class="border-t border-ink-200/40 p-1.5">
+                <form method="post" action="{{ url_for('auth.logout') }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-600 transition hover:bg-danger-50 hover:text-danger-700" type="submit">
+                    <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    <span>Logout</span>
+                  </button>
+                </form>
+              </div>
             </div>
-            <form method="post" action="{{ url_for('auth.logout') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="rounded-lg px-3 py-2 text-sm font-medium text-ink-500 transition hover:bg-danger-100 hover:text-danger-600" type="submit">Logout</button>
-            </form>
           </div>
         </div>
       </header>
@@ -55,10 +92,10 @@
             </span>
           </a>
           <nav class="hidden items-center gap-1 md:flex">
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}">Home</a>
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.services') }}">Services</a>
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.about') }}">About</a>
-            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.contact') }}">Contact</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#home">Home</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#services">Services</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#about">About</a>
+            <a class="rounded-lg px-3 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('main.index') }}#contact">Contact</a>
           </nav>
           <div class="flex items-center gap-2">
             <a class="rounded-lg px-4 py-2 text-sm font-medium text-ink-600 transition hover:bg-ink-100" href="{{ url_for('auth.login') }}">Sign in</a>
@@ -86,10 +123,10 @@
           <div>
             <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Platform</p>
             <ul class="mt-4 space-y-2">
-              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}">Home</a></li>
-              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.services') }}">Services</a></li>
-              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.about') }}">About</a></li>
-              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.contact') }}">Contact</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}#home">Home</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}#services">Services</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}#about">About</a></li>
+              <li><a class="text-sm text-ink-600 transition hover:text-brand-700" href="{{ url_for('main.index') }}#contact">Contact</a></li>
             </ul>
           </div>
           {% if is_authenticated() %}
@@ -110,5 +147,65 @@
       </div>
     </footer>
     {% block scripts %}{% endblock %}
+    <script>
+      function toggleProfileDropdown() {
+        var dd = document.getElementById('profile-dropdown');
+        var chevron = document.getElementById('profile-chevron');
+        dd.classList.toggle('hidden');
+        dd.classList.toggle('dropdown-open');
+        if (chevron) {
+          chevron.style.transform = dd.classList.contains('hidden') ? '' : 'rotate(180deg)';
+        }
+      }
+      document.addEventListener('click', function(e) {
+        var btn = document.getElementById('profile-btn');
+        var dd = document.getElementById('profile-dropdown');
+        if (!btn || !dd || dd.classList.contains('hidden')) return;
+        if (!btn.contains(e.target) && !dd.contains(e.target)) {
+          dd.classList.add('hidden');
+          dd.classList.remove('dropdown-open');
+          var chevron = document.getElementById('profile-chevron');
+          if (chevron) chevron.style.transform = '';
+        }
+      });
+      (function() {
+        var navLinks = document.querySelectorAll('nav a[href*="#"]');
+        if (!navLinks.length) return;
+        var sections = [];
+        var linkMap = {};
+        navLinks.forEach(function(link) {
+          var hash = link.getAttribute('href').split('#')[1];
+          if (hash) {
+            var section = document.getElementById(hash);
+            if (section) {
+              sections.push(section);
+              linkMap[hash] = link;
+            }
+          }
+        });
+        if (!sections.length) return;
+        function updateActive(visibleIds) {
+          navLinks.forEach(function(l) { l.classList.remove('nav-link-active'); });
+          var firstMatch = null;
+          for (var i = sections.length - 1; i >= 0; i--) {
+            if (visibleIds.indexOf(sections[i].id) !== -1) {
+              firstMatch = sections[i].id;
+              break;
+            }
+          }
+          if (firstMatch && linkMap[firstMatch]) {
+            linkMap[firstMatch].classList.add('nav-link-active');
+          }
+        }
+        var observer = new IntersectionObserver(function(entries) {
+          var visible = [];
+          entries.forEach(function(entry) {
+            if (entry.isIntersecting) visible.push(entry.target.id);
+          });
+          if (visible.length) updateActive(visible);
+        }, { rootMargin: '-40% 0px -55% 0px' });
+        sections.forEach(function(s) { observer.observe(s); });
+      })();
+    </script>
   </body>
 </html>

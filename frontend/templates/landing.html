@@ -2,8 +2,8 @@
 {% block title %}SmartFleet Logistics — Fleet Management Platform{% endblock %}
 
 {% block content %}
-<!-- Hero -->
-<section class="relative overflow-hidden bg-gradient-to-b from-brand-950 via-brand-900 to-brand-950">
+<!-- Hero Section / Home -->
+<section id="home" class="scroll-mt-16 relative overflow-hidden bg-gradient-to-b from-brand-950 via-brand-900 to-brand-950">
   <div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wMyI+PHBhdGggZD0iTTM2IDM0djItSDI0di0yaDEyek0zNiAyNHYySDI0di0yaDEyeiIvPjwvZz48L2c+PC9zdmc+')] opacity-40"></div>
   <div class="absolute left-1/2 top-0 -translate-x-1/2">
     <div class="h-[600px] w-[600px] rounded-full bg-gradient-to-br from-brand-600/20 via-transparent to-transparent blur-3xl"></div>
@@ -17,7 +17,7 @@
         Start free trial
         <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
       </a>
-      <a class="inline-flex items-center justify-center gap-2 rounded-xl border border-brand-400/30 px-7 py-3.5 text-base font-semibold text-brand-200 transition hover:bg-brand-800/50" href="{{ url_for('main.services') }}">Explore services</a>
+      <a class="inline-flex items-center justify-center gap-2 rounded-xl border border-brand-400/30 px-7 py-3.5 text-base font-semibold text-brand-200 transition hover:bg-brand-800/50" href="#services">Explore services</a>
     </div>
   </div>
 </section>
@@ -77,49 +77,192 @@
   </div>
 </section>
 
-<!-- Services Overview -->
-<section class="bg-gradient-to-b from-ink-50 to-white py-20">
+<!-- Services Section -->
+<section id="services" class="scroll-mt-16 bg-gradient-to-b from-ink-50 to-white py-20 border-t border-ink-200/60">
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">Our Services</p>
+      <h2 class="mt-3 font-display text-4xl font-bold tracking-tight text-ink-900">Comprehensive logistics solutions</h2>
+      <p class="mt-4 text-base leading-7 text-ink-600">Whether you need intra-city delivery, intercity linehaul, or enterprise fleet control — we provide the technology and infrastructure to make it happen.</p>
+    </div>
+
+    <div class="mt-14 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">City Delivery</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">Fast intra-city freight for same-day parcels, retail replenishment, and time-sensitive documents. Real-time tracking included.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Same-day delivery</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Real-time tracking</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Proof of delivery</li>
+        </ul>
+      </div>
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h18v10H3z"/><path d="M3 9V5h18v4"/><path d="M8 19v2"/><path d="M16 19v2"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">Regional Routes</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">Reliable intercity and cross-province linehaul with clear milestones, GPS tracking, and temperature-controlled options.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Intercity freight</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Milestone tracking</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Temperature control</li>
+        </ul>
+      </div>
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">Enterprise Fleet Control</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">Full fleet management platform with admin oversight, driver management, vehicle tracking, and operational reporting.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Fleet dashboard</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Driver management</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Analytics &amp; reports</li>
+        </ul>
+      </div>
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">Warehousing &amp; Storage</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">Secure storage solutions with inventory management, cross-docking, and just-in-time distribution across multiple locations.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Inventory management</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Cross-docking</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Multi-location</li>
+        </ul>
+      </div>
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">Real-Time Tracking</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">GPS-enabled shipment tracking with live location updates, milestone alerts, and digital proof of delivery for complete visibility.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Live GPS tracking</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Milestone alerts</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Digital POD</li>
+        </ul>
+      </div>
+      <div class="group rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200 hover:shadow-card">
+        <div class="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+        <h3 class="mt-6 font-display text-xl font-semibold text-ink-900">Reporting &amp; Analytics</h3>
+        <p class="mt-3 text-sm leading-6 text-ink-600">Comprehensive operational reports including shipment volume, vehicle utilization, driver compliance, and revenue summaries.</p>
+        <ul class="mt-5 space-y-2">
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Volume analytics</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Revenue reports</li>
+          <li class="flex items-center gap-2 text-sm text-ink-600"><svg class="h-4 w-4 shrink-0 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Exportable data</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- About Section -->
+<section id="about" class="scroll-mt-16 bg-white py-20 border-t border-ink-200/60">
   <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
     <div class="grid items-center gap-12 lg:grid-cols-2">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">Our services</p>
-        <h2 class="mt-3 font-display text-4xl font-bold tracking-tight text-ink-900">Comprehensive logistics solutions</h2>
-        <p class="mt-4 text-base leading-7 text-ink-600">Whether you need intra-city delivery, intercity linehaul, or enterprise fleet control — we provide the technology and infrastructure to make it happen.</p>
-        <div class="mt-8 space-y-4">
-          <div class="flex gap-4">
-            <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-100"><svg class="h-3.5 w-3.5 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
-            <p class="text-sm text-ink-700"><strong class="font-semibold text-ink-900">City delivery</strong> — Same-day and scheduled delivery within urban areas.</p>
-          </div>
-          <div class="flex gap-4">
-            <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-100"><svg class="h-3.5 w-3.5 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
-            <p class="text-sm text-ink-700"><strong class="font-semibold text-ink-900">Regional routes</strong> — Reliable intercity and cross-province freight.</p>
-          </div>
-          <div class="flex gap-4">
-            <div class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success-100"><svg class="h-3.5 w-3.5 text-success-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div>
-            <p class="text-sm text-ink-700"><strong class="font-semibold text-ink-900">Enterprise control</strong> — Full fleet management with admin oversight.</p>
-          </div>
-        </div>
-        <a class="mt-8 inline-flex items-center gap-2 rounded-xl bg-brand-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600" href="{{ url_for('main.services') }}">View all services <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+        <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">About us</p>
+        <h2 class="mt-3 font-display text-4xl font-bold tracking-tight text-ink-900">Who we are</h2>
+        <p class="mt-4 text-base leading-7 text-ink-600">SmartFleet Logistics was founded to solve a simple problem: logistics teams deserve tools that are as modern as the businesses they serve. Too many operators still rely on spreadsheets, phone calls, and disconnected systems to manage their fleets.</p>
+        <p class="mt-4 text-base leading-7 text-ink-600">We built SmartFleet as an end-to-end platform that brings order creation, payment processing, dispatch, tracking, and reporting into a single, cohesive experience — accessible from any device, designed for teams of every size.</p>
       </div>
-      <div class="grid gap-4">
-        <div class="rounded-2xl border border-ink-200/60 bg-white p-6 shadow-card">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold text-ink-900">Active operations</span>
-            <span class="rounded-full bg-success-100 px-2.5 py-0.5 text-xs font-semibold text-success-600">Live</span>
+      <div class="grid grid-cols-2 gap-4">
+        <div class="rounded-2xl border border-ink-200/60 bg-ink-50 p-6 text-center shadow-soft">
+          <p class="text-3xl font-bold text-brand-700">2024</p>
+          <p class="mt-1 text-sm text-ink-600">Founded</p>
+        </div>
+        <div class="rounded-2xl border border-ink-200/60 bg-ink-50 p-6 text-center shadow-soft">
+          <p class="text-3xl font-bold text-brand-700">200+</p>
+          <p class="mt-1 text-sm text-ink-600">Clients</p>
+        </div>
+        <div class="rounded-2xl border border-ink-200/60 bg-ink-50 p-6 text-center shadow-soft">
+          <p class="text-3xl font-bold text-brand-700">50K+</p>
+          <p class="mt-1 text-sm text-ink-600">Deliveries</p>
+        </div>
+        <div class="rounded-2xl border border-ink-200/60 bg-ink-50 p-6 text-center shadow-soft">
+          <p class="text-3xl font-bold text-brand-700">99.2%</p>
+          <p class="mt-1 text-sm text-ink-600">SLA achieved</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-20">
+      <div class="mx-auto max-w-2xl text-center">
+        <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">Values</p>
+        <h3 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink-900">What drives us</h3>
+      </div>
+      <div class="mt-12 grid gap-6 md:grid-cols-3">
+        <div class="rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+          <h4 class="mt-5 font-display text-lg font-semibold text-ink-900">Reliability</h4>
+          <p class="mt-2 text-sm leading-6 text-ink-600">Every shipment matters. We build systems that operators can depend on, day in and day out.</p>
+        </div>
+        <div class="rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+          <h4 class="mt-5 font-display text-lg font-semibold text-ink-900">Transparency</h4>
+          <p class="mt-2 text-sm leading-6 text-ink-600">Real-time visibility into every stage of the logistics process — no black boxes.</p>
+        </div>
+        <div class="rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft transition hover:border-brand-200">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+          <h4 class="mt-5 font-display text-lg font-semibold text-ink-900">Efficiency</h4>
+          <p class="mt-2 text-sm leading-6 text-ink-600">Automate the routine, surface what matters. We help teams do more with less.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Contact Section -->
+<section id="contact" class="scroll-mt-16 bg-ink-50/50 py-20 border-t border-ink-200/60">
+  <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">Contact</p>
+      <h2 class="mt-3 font-display text-4xl font-bold tracking-tight text-ink-900">Get in touch</h2>
+      <p class="mt-4 text-base leading-7 text-ink-600">Have a question or need a custom solution? We're here to help.</p>
+    </div>
+
+    <div class="mt-14 grid gap-12 lg:grid-cols-2">
+      <div class="rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft">
+        <h3 class="font-display text-2xl font-bold tracking-tight text-ink-900">Send us a message</h3>
+        <form class="mt-6 grid gap-5" onsubmit="event.preventDefault(); alert('Thank you for contacting SmartFleet! We will get back to you shortly.');">
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-ink-800" for="name">Full name</label>
+            <input class="w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100" id="name" type="text" placeholder="Your name" required>
           </div>
-          <div class="mt-4 grid grid-cols-2 gap-4">
-            <div class="rounded-xl bg-ink-50 p-4">
-              <p class="text-2xl font-bold text-ink-900">146</p>
-              <p class="text-xs text-ink-500">Active routes</p>
-            </div>
-            <div class="rounded-xl bg-ink-50 p-4">
-              <p class="text-2xl font-bold text-ink-900">12</p>
-              <p class="text-xs text-ink-500">Pending review</p>
-            </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-ink-800" for="email">Email</label>
+            <input class="w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100" id="email" type="email" placeholder="you@company.vn" required>
           </div>
-          <div class="mt-4">
-            <div class="flex items-center justify-between text-sm"><span class="text-ink-600">Route optimization</span><span class="font-semibold text-ink-900">87%</span></div>
-            <div class="mt-1.5 h-2 rounded-full bg-ink-100"><div class="h-2 w-[87%] rounded-full bg-gradient-to-r from-brand-500 to-brand-400 transition-all"></div></div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-ink-800" for="company">Company</label>
+            <input class="w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100" id="company" type="text" placeholder="Your company">
+          </div>
+          <div class="grid gap-2">
+            <label class="text-sm font-medium text-ink-800" for="message">Message</label>
+            <textarea class="w-full rounded-xl border border-ink-200 bg-white px-4 py-3 text-sm text-ink-900 outline-none transition placeholder:text-ink-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-100" id="message" rows="4" placeholder="Tell us about your logistics needs..." required></textarea>
+          </div>
+          <button class="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600" type="submit">
+            Send message
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+          </button>
+        </form>
+      </div>
+
+      <div class="flex flex-col justify-between rounded-2xl border border-ink-200/60 bg-white p-8 shadow-soft">
+        <div>
+          <h3 class="font-display text-2xl font-bold tracking-tight text-ink-900">Contact information</h3>
+          <div class="mt-6 space-y-6">
+            <div class="flex gap-4">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></div>
+              <div><p class="font-medium text-ink-900">Head office</p><p class="mt-1 text-sm text-ink-600">123 Nguyen Hue Street, District 1<br>Ho Chi Minh City, Vietnam</p></div>
+            </div>
+            <div class="flex gap-4">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></div>
+              <div><p class="font-medium text-ink-900">Email</p><p class="mt-1 text-sm text-ink-600">hello@smartfleet.vn<br>support@smartfleet.vn</p></div>
+            </div>
+            <div class="flex gap-4">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
+              <div><p class="font-medium text-ink-900">Phone</p><p class="mt-1 text-sm text-ink-600">+84 28 3822 1234<br>+84 90 123 4567</p></div>
+            </div>
+            <div class="flex gap-4">
+              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-700"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+              <div><p class="font-medium text-ink-900">Operating hours</p><p class="mt-1 text-sm text-ink-600">Monday — Saturday: 6:00 AM — 10:00 PM<br>Sunday: 8:00 AM — 6:00 PM</p></div>
+            </div>
           </div>
         </div>
       </div>
@@ -127,14 +270,14 @@
   </div>
 </section>
 
-<!-- CTA -->
+<!-- Final CTA Section -->
 <section class="bg-gradient-to-r from-brand-800 to-brand-700 py-20">
   <div class="mx-auto w-full max-w-7xl px-4 text-center sm:px-6 lg:px-8">
     <h2 class="font-display text-4xl font-bold tracking-tight text-white">Ready to transform your logistics?</h2>
     <p class="mx-auto mt-4 max-w-xl text-base leading-7 text-brand-200/90">Join hundreds of logistics teams already using SmartFleet to manage their operations.</p>
     <div class="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
       <a class="inline-flex items-center gap-2 rounded-xl bg-white px-7 py-3.5 text-base font-semibold text-brand-800 shadow-lg transition hover:bg-brand-50" href="{{ url_for('auth.register') }}">Get started free</a>
-      <a class="inline-flex items-center gap-2 rounded-xl border border-brand-400/30 px-7 py-3.5 text-base font-semibold text-brand-200 transition hover:bg-brand-600/30" href="{{ url_for('main.contact') }}">Talk to sales</a>
+      <a class="inline-flex items-center gap-2 rounded-xl border border-brand-400/30 px-7 py-3.5 text-base font-semibold text-brand-200 transition hover:bg-brand-600/30" href="#contact">Talk to sales</a>
     </div>
   </div>
 </section>

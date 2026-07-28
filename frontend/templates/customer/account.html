@@ -6,19 +6,26 @@
 <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
 
   {% if api_error %}
-    <div class="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">
-      <strong>Account data unavailable</strong>
-      <p class="mt-1">Some details could not be loaded. Your profile information may be incomplete.</p>
+    <div class="mb-8 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 shadow-soft" role="alert">
+      <div class="flex items-start gap-3">
+        <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <div>
+          <p class="font-semibold">Account data unavailable</p>
+          <p class="mt-1 text-amber-700">Some details could not be loaded. Your profile information may be incomplete.</p>
+        </div>
+      </div>
     </div>
   {% endif %}
 
-  <div class="rounded-[2rem] border border-white/70 bg-white shadow-sm">
-    <div class="relative overflow-hidden rounded-t-[2rem] bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 px-6 py-10 sm:px-10">
-      <div class="absolute -right-12 -top-12 h-48 w-48 rounded-full bg-white/5"></div>
-      <div class="absolute -bottom-8 -left-8 h-32 w-32 rounded-full bg-white/5"></div>
+  <!-- Profile Header -->
+  <div class="overflow-hidden rounded-[2rem] border border-ink-200/60 bg-white shadow-card">
+    <div class="relative overflow-hidden bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 px-6 py-10 sm:px-10">
+      <div class="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/[0.04]"></div>
+      <div class="absolute -bottom-12 -left-12 h-40 w-40 rounded-full bg-white/[0.04]"></div>
+      <div class="absolute right-1/4 top-1/3 h-24 w-24 rounded-full bg-white/[0.02]"></div>
       <div class="relative flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
-        <div class="grid h-20 w-20 shrink-0 place-items-center rounded-2xl bg-white/10 text-3xl font-bold tracking-tight text-white ring-2 ring-white/20 backdrop-blur-sm">
-          {{ user.name[0] }}
+        <div class="grid h-20 w-20 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-white/15 to-white/5 text-white ring-2 ring-white/20 backdrop-blur-sm">
+          <svg class="h-10 w-10" viewBox="0 0 24 24" style="fill:white"><path d="M12 12c2.485 0 4.5-2.015 4.5-4.5S14.485 3 12 3 7.5 5.015 7.5 7.5 9.515 12 12 12zm0 1.5c-3.315 0-6 2.685-6 6v.75c0 .414.336.75.75.75h10.5c.414 0 .75-.336.75-.75v-.75c0-3.315-2.685-6-6-6z"/></svg>
         </div>
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-3">
@@ -53,99 +60,143 @@
       </div>
     </div>
 
+    <!-- Stats Strip -->
     {% if customer %}
     <div class="grid gap-px bg-ink-200/60 sm:grid-cols-3">
-      <div class="bg-white px-6 py-5 sm:px-8">
-        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Total orders</p>
-        <p class="mt-1 font-display text-3xl font-bold tracking-tight text-ink-950">{{ orders|length }}</p>
-        <p class="mt-0.5 text-xs text-ink-500">All time</p>
+      <div class="bg-white px-6 py-6 sm:px-8">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          </div>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Total orders</p>
+            <p class="mt-0.5 font-display text-2xl font-bold tracking-tight text-ink-950">{{ orders|length }}</p>
+          </div>
+        </div>
       </div>
-      <div class="bg-white px-6 py-5 sm:px-8">
-        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Active orders</p>
-        {% set active = orders|selectattr('status', 'in', ['PENDING_APPROVAL', 'APPROVED_PENDING_PAYMENT', 'CONFIRMED_FOR_DISPATCH', 'DISPATCHED'])|list %}
-        <p class="mt-1 font-display text-3xl font-bold tracking-tight text-ink-950">{{ active|length }}</p>
-        <p class="mt-0.5 text-xs text-ink-500">{{ 'In transit or pending' if active|length != 1 else 'In transit or pending' }}</p>
+      <div class="bg-white px-6 py-6 sm:px-8">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Active orders</p>
+            {% set active = orders|selectattr('status', 'in', ['PENDING_APPROVAL', 'APPROVED_PENDING_PAYMENT', 'CONFIRMED_FOR_DISPATCH', 'DISPATCHED'])|list %}
+            <p class="mt-0.5 font-display text-2xl font-bold tracking-tight text-ink-950">{{ active|length }}</p>
+          </div>
+        </div>
       </div>
-      <div class="bg-white px-6 py-5 sm:px-8">
-        <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Credit limit</p>
-        <p class="mt-1 font-display text-3xl font-bold tracking-tight text-ink-950">{{ customer.credit_limit|format_number }}</p>
-        <p class="mt-0.5 text-xs text-ink-500">{{ 'Unlimited' if customer.credit_limit == 0 else 'Approved credit' }}</p>
+      <div class="bg-white px-6 py-6 sm:px-8">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-700">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M22 6.5L16 13l-4-4-6 6"/></svg>
+          </div>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Credit limit</p>
+            <p class="mt-0.5 font-display text-2xl font-bold tracking-tight text-ink-950">{{ customer.credit_limit|format_number }}</p>
+          </div>
+        </div>
       </div>
     </div>
     {% endif %}
 
+    <!-- Main Content -->
     <div class="px-6 py-8 sm:px-10">
       <div class="grid gap-10 lg:grid-cols-5">
+        <!-- Left: Account Details -->
         <div class="lg:col-span-2">
-          <h2 class="font-display text-lg font-semibold text-ink-950">Account details</h2>
-          <p class="mt-1 text-sm text-ink-600">Your profile and account information</p>
+          <div class="flex items-center gap-2">
+            <div class="grid h-7 w-7 place-items-center rounded-lg bg-brand-100 text-brand-700">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            </div>
+            <h2 class="font-display text-lg font-semibold text-ink-950">Account details</h2>
+          </div>
+          <p class="mt-1.5 text-sm text-ink-500 ml-9">Your profile and account information</p>
 
           {% if customer %}
-          <dl class="mt-6 space-y-5">
-            <div class="rounded-xl border border-ink-200/60 bg-ink-50/50 p-4">
-              <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Account type</dt>
-              <dd class="mt-1 flex items-center gap-2 text-sm font-medium text-ink-900">
+          <dl class="mt-6 space-y-3">
+            <div class="flex items-center justify-between rounded-xl border border-ink-200/60 bg-white px-5 py-4 shadow-soft transition hover:border-ink-300">
+              <dt class="text-sm font-medium text-ink-600">Account type</dt>
+              <dd class="flex items-center gap-2 text-sm font-semibold text-ink-900">
                 <span class="grid h-5 w-5 place-items-center rounded-md {{ 'bg-emerald-100 text-emerald-700' if customer.account_class == 'INDIVIDUAL' else 'bg-violet-100 text-violet-700' }}">
                   <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 </span>
                 {{ 'Individual shipper' if customer.account_class == 'INDIVIDUAL' else 'Business (B2B)' }}
               </dd>
             </div>
-            <div class="rounded-xl border border-ink-200/60 bg-ink-50/50 p-4">
-              <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Credit limit</dt>
-              <dd class="mt-1 text-sm font-medium text-ink-900">{{ customer.credit_limit|format_number }}</dd>
+            <div class="flex items-center justify-between rounded-xl border border-ink-200/60 bg-white px-5 py-4 shadow-soft transition hover:border-ink-300">
+              <dt class="text-sm font-medium text-ink-600">Credit limit</dt>
+              <dd class="text-sm font-semibold text-ink-900">{{ customer.credit_limit|format_number }}</dd>
             </div>
-            <div class="rounded-xl border border-ink-200/60 bg-ink-50/50 p-4">
-              <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Member since</dt>
-              <dd class="mt-1 text-sm font-medium text-ink-900">{{ customer.created_at|format_datetime }}</dd>
+            <div class="flex items-center justify-between rounded-xl border border-ink-200/60 bg-white px-5 py-4 shadow-soft transition hover:border-ink-300">
+              <dt class="text-sm font-medium text-ink-600">Member since</dt>
+              <dd class="text-sm font-semibold text-ink-900">{{ customer.created_at|format_datetime }}</dd>
             </div>
-            <div class="rounded-xl border border-ink-200/60 bg-ink-50/50 p-4">
-              <dt class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Last updated</dt>
-              <dd class="mt-1 text-sm font-medium text-ink-900">{{ customer.updated_at|format_datetime }}</dd>
+            <div class="flex items-center justify-between rounded-xl border border-ink-200/60 bg-white px-5 py-4 shadow-soft transition hover:border-ink-300">
+              <dt class="text-sm font-medium text-ink-600">Last updated</dt>
+              <dd class="text-sm font-semibold text-ink-900">{{ customer.updated_at|format_datetime }}</dd>
             </div>
           </dl>
           {% endif %}
         </div>
 
+        <!-- Right: Orders -->
         <div class="lg:col-span-3">
           <div class="flex items-center justify-between">
-            <h2 class="font-display text-lg font-semibold text-ink-950">Recent orders</h2>
-            <a class="text-sm font-medium text-brand-800 hover:text-brand-700" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">View all</a>
+            <div class="flex items-center gap-2">
+              <div class="grid h-7 w-7 place-items-center rounded-lg bg-brand-100 text-brand-700">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              </div>
+              <h2 class="font-display text-lg font-semibold text-ink-950">Recent orders</h2>
+            </div>
+            <a class="inline-flex items-center gap-1.5 rounded-xl bg-ink-50 px-4 py-2 text-sm font-medium text-ink-700 transition hover:bg-ink-100 hover:text-ink-900" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">
+              View all
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
           </div>
 
           {% if orders %}
           <div class="mt-4 overflow-hidden rounded-xl border border-ink-200/60 bg-white shadow-soft">
             <table class="min-w-full text-left text-sm">
               <thead>
-                <tr class="border-b border-ink-200/60 bg-ink-50">
-                  <th class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Order</th>
-                  <th class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Route</th>
-                  <th class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Status</th>
-                  <th class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Date</th>
-                  <th class="px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500"></th>
+                <tr class="border-b border-ink-200/60 bg-ink-50/80">
+                  <th class="px-4 py-3.5 pl-6 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Order</th>
+                  <th class="px-4 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Route</th>
+                  <th class="px-4 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Status</th>
+                  <th class="px-4 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Date</th>
+                  <th class="px-4 py-3.5 pr-6"></th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-ink-200/40">
                 {% for order in orders %}
                 <tr class="transition hover:bg-ink-50/50">
-                  <td class="px-4 py-3.5 font-semibold text-ink-950">#{{ order.order_id }}</td>
-                  <td class="px-4 py-3.5">
-                    <span class="block text-ink-900">{{ order.search_criteria_snapshot.pickup_location }}</span>
-                    <span class="text-xs text-ink-500">to {{ order.search_criteria_snapshot.dropoff_location }}</span>
+                  <td class="px-4 py-4 pl-6">
+                    <span class="font-semibold text-ink-950">#{{ order.order_id }}</span>
                   </td>
-                  <td class="px-4 py-3.5">{{ status_badge(order.status) }}</td>
-                  <td class="px-4 py-3.5 whitespace-nowrap text-ink-600">
+                  <td class="px-4 py-4">
+                    <div class="flex items-center gap-2">
+                      <div class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-600">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                      </div>
+                      <div>
+                        <span class="block text-sm font-medium text-ink-900">{{ order.search_criteria_snapshot.pickup_location }}</span>
+                        <span class="text-xs text-ink-500">→ {{ order.search_criteria_snapshot.dropoff_location }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="px-4 py-4">{{ status_badge(order.status) }}</td>
+                  <td class="px-4 py-4 whitespace-nowrap text-ink-600">
                     <time datetime="{{ order.created_at }}">{{ order.created_at|format_datetime }}</time>
                   </td>
-                  <td class="px-4 py-3.5 text-right">
+                  <td class="px-4 py-4 pr-6 text-right">
                     {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
-                      <a class="text-sm font-medium text-brand-800 hover:text-brand-700" href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View</a>
+                      <a class="inline-flex items-center gap-1 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-100" href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View</a>
                     {% elif order.status == 'APPROVED_PENDING_PAYMENT' %}
-                      <a class="text-sm font-medium text-brand-800 hover:text-brand-700" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay</a>
+                      <a class="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay</a>
                     {% elif order.status in ['DISPATCHED', 'COMPLETED'] %}
-                      <a class="text-sm font-medium text-brand-800 hover:text-brand-700" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
+                      <a class="inline-flex items-center gap-1 rounded-lg bg-cyan-50 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-100" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
                     {% else %}
-                      <a class="text-sm font-medium text-brand-800 hover:text-brand-700" href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View</a>
+                      <a class="inline-flex items-center gap-1 rounded-lg bg-ink-50 px-3 py-1.5 text-xs font-semibold text-ink-700 transition hover:bg-ink-100" href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View</a>
                     {% endif %}
                   </td>
                 </tr>
@@ -154,13 +205,16 @@
             </table>
           </div>
           {% else %}
-          <div class="mt-4 rounded-xl border border-ink-200/60 bg-white p-8 text-center shadow-soft">
-            <div class="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-ink-100 text-ink-400">
-              <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <div class="mt-4 rounded-xl border border-ink-200/60 bg-white p-10 text-center shadow-soft">
+            <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-ink-50 text-ink-400 ring-1 ring-ink-200/60">
+              <svg class="h-7 w-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             </div>
             <h3 class="mt-4 font-display text-base font-semibold text-ink-900">No orders yet</h3>
-            <p class="mt-1 text-sm text-ink-600">Create your first shipment to get started.</p>
-            <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('orders.new_order') }}">Create order</a>
+            <p class="mt-1 text-sm text-ink-500">Create your first shipment to get started.</p>
+            <a class="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand-800 px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700" href="{{ url_for('orders.new_order') }}">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Create order
+            </a>
           </div>
           {% endif %}
         </div>
@@ -168,22 +222,55 @@
     </div>
   </div>
 
+  <!-- Quick Actions -->
   <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.new_order') }}">
-      <strong class="block text-sm font-semibold text-ink-900">New order</strong>
-      <small class="mt-1 block text-xs text-ink-500">Create a transport order</small>
+    <a class="group relative overflow-hidden rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.new_order') }}">
+      <div class="absolute -right-6 -top-6 h-16 w-16 rounded-full bg-brand-50/50 transition group-hover:bg-brand-100/50"></div>
+      <div class="relative flex items-center gap-4">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 transition group-hover:bg-brand-200">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </div>
+        <div>
+          <strong class="block text-sm font-semibold text-ink-900">New order</strong>
+          <small class="mt-0.5 block text-xs text-ink-500">Create a transport order</small>
+        </div>
+      </div>
     </a>
-    <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">
-      <strong class="block text-sm font-semibold text-ink-900">Order history</strong>
-      <small class="mt-1 block text-xs text-ink-500">View all your orders</small>
+    <a class="group relative overflow-hidden rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">
+      <div class="absolute -right-6 -top-6 h-16 w-16 rounded-full bg-brand-50/50 transition group-hover:bg-brand-100/50"></div>
+      <div class="relative flex items-center gap-4">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 transition group-hover:bg-brand-200">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        </div>
+        <div>
+          <strong class="block text-sm font-semibold text-ink-900">Order history</strong>
+          <small class="mt-0.5 block text-xs text-ink-500">View all your orders</small>
+        </div>
+      </div>
     </a>
-    <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">
-      <strong class="block text-sm font-semibold text-ink-900">Active shipments</strong>
-      <small class="mt-1 block text-xs text-ink-500">Track in-transit orders</small>
+    <a class="group relative overflow-hidden rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft transition hover:border-cyan-200 hover:shadow-card" href="{{ url_for('orders.recent_orders', customer_id=user.user_id) }}">
+      <div class="absolute -right-6 -top-6 h-16 w-16 rounded-full bg-cyan-50/50 transition group-hover:bg-cyan-100/50"></div>
+      <div class="relative flex items-center gap-4">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-100 text-cyan-700 transition group-hover:bg-cyan-200">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div>
+          <strong class="block text-sm font-semibold text-ink-900">Active shipments</strong>
+          <small class="mt-0.5 block text-xs text-ink-500">Track in-transit orders</small>
+        </div>
+      </div>
     </a>
-    <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('main.contact') }}">
-      <strong class="block text-sm font-semibold text-ink-900">Support</strong>
-      <small class="mt-1 block text-xs text-ink-500">Contact logistics support</small>
+    <a class="group relative overflow-hidden rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft transition hover:border-amber-200 hover:shadow-card" href="{{ url_for('main.contact') }}">
+      <div class="absolute -right-6 -top-6 h-16 w-16 rounded-full bg-amber-50/50 transition group-hover:bg-amber-100/50"></div>
+      <div class="relative flex items-center gap-4">
+        <div class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 transition group-hover:bg-amber-200">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </div>
+        <div>
+          <strong class="block text-sm font-semibold text-ink-900">Support</strong>
+          <small class="mt-0.5 block text-xs text-ink-500">Contact logistics support</small>
+        </div>
+      </div>
     </a>
   </div>
 </div>
