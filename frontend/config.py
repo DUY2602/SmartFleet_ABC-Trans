@@ -47,6 +47,7 @@ class Config:
     FLASK_DEBUG = _as_bool(os.getenv("FLASK_DEBUG"), default=APP_ENV == "development")
     SECRET_KEY = os.getenv("FLASK_SECRET_KEY", DEVELOPMENT_SECRET_KEY)
     ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")
+    GOGODUK_API_KEY = os.getenv("GOGODUK_API_KEY", "")
     SUPABASE_URL = os.getenv("SUPABASE_URL", "")
     SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
     SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")

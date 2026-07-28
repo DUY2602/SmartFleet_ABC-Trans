@@ -45,7 +45,7 @@ class PaymentListData(BaseModel):
 
 
 class ReceiptCreateRequest(BaseModel):
-    payment_id: int = Field(gt=0)
+    payment_id: int | None = Field(default=None, gt=0)
     receipt_reference: str
 
     @field_validator("receipt_reference")
@@ -64,12 +64,17 @@ class ReceiptResponse(BaseModel):
     issued_timestamp: AwareDatetime
 
 
+class PaymentStatusUpdateRequest(BaseModel):
+    status: PaymentStatus
+
+
 __all__ = [
     "PaymentCreateRequest",
     "PaymentListData",
     "PaymentMethodCreateRequest",
     "PaymentMethodResponse",
     "PaymentResponse",
+    "PaymentStatusUpdateRequest",
     "ReceiptCreateRequest",
     "ReceiptResponse",
 ]

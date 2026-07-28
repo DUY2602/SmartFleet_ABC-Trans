@@ -1,197 +1,240 @@
-from typing import Any
+import logging
+from collections.abc import Callable
+from typing import Any, Protocol, TypeVar
+
+from pydantic import BaseModel, ValidationError
 
 from backend.app.core.enums import ShipmentMilestone, TrackingStreamStatus
 from backend.app.core.exceptions import BusinessError
-from backend.app.core.supabase_client import get_application_supabase_client
+from backend.app.models.tracking import ProofOfDelivery, Tracking, TrackingPoint
+from backend.app.schemas.tracking_schema import (
+    ProofOfDeliveryCreateRequest,
+    TrackingPointCreateRequest,
+)
+from backend.app.services import order_service
+
+logger = logging.getLogger(__name__)
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+class SupabaseClientProtocol(Protocol):
+    def table(self, table_name: str) -> Any: ...
+
+    def rpc(self, function_name: str, params: dict[str, Any]) -> Any: ...
+
+
+def _database_operation(description: str, operation: Callable[[], Any]) -> Any:
+    try:
+        return operation()
+    except BusinessError:
+        raise
+    except Exception as exc:
+        logger.exception("Database operation failed while %s", description)
+        raise BusinessError(500, "A database operation failed", "DATABASE_ERROR") from exc
+
+
+def _response_data(response: Any) -> Any:
+    return getattr(response, "data", None)
+
+
+def _rows(response: Any) -> list[dict[str, Any]]:
+    data = _response_data(response)
+    if data is None:
+        return []
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        return [data]
+    raise TypeError("Supabase response data must be a list or object")
+
+
+def _validated(model_type: type[ModelT], row: dict[str, Any], description: str) -> ModelT:
+    try:
+        return model_type.model_validate(row)
+    except ValidationError as exc:
+        logger.exception("Invalid database data while %s", description)
+        raise BusinessError(500, "A database operation failed", "DATABASE_ERROR") from exc
+
+
+def _select_one(
+    client: SupabaseClientProtocol,
+    table_name: str,
+    id_column: str,
+    value: int,
+) -> dict[str, Any] | None:
+    response = _database_operation(
+        f"reading {table_name}",
+        lambda: client.table(table_name).select("*").eq(id_column, value).limit(1).execute(),
+    )
+    rows = _database_operation(f"decoding {table_name}", lambda: _rows(response))
+    return rows[0] if rows else None
 
 
 class TrackingService:
-	"""Provides shipment tracking and proof-of-delivery operations."""
+    @staticmethod
+    def create_tracking(
+        client: SupabaseClientProtocol, shipment_id: int
+    ) -> Tracking:
+        shipment = _select_one(client, "shipments", "shipment_id", shipment_id)
+        if shipment is None:
+            raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
 
-	@staticmethod
-	def create_tracking(shipment_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-		"""Create a tracking record for a shipment."""
-		supabase = get_application_supabase_client()
-		shipment_response = (
-			supabase.table("shipments")
-			.select("shipment_id")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if not shipment_response.data:
-			raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
+        existing = _select_one(client, "trackings", "shipment_id", shipment_id)
+        if existing is not None:
+            raise BusinessError(409, "Tracking already exists", "TRACKING_ALREADY_EXISTS")
 
-		tracking_response = (
-			supabase.table("trackings")
-			.select("tracking_id")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if tracking_response.data:
-			raise BusinessError(409, "Tracking already exists", "TRACKING_ALREADY_EXISTS")
+        payload = {
+            "shipment_id": shipment_id,
+            "stream_status": TrackingStreamStatus.LIVE.value,
+        }
+        response = _database_operation(
+            "creating tracking",
+            lambda: client.table("trackings").insert(payload).execute(),
+        )
+        rows = _database_operation("decoding created tracking", lambda: _rows(response))
+        if not rows:
+            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
+        return _validated(Tracking, rows[0], "validating created tracking")
 
-		stream_status = TrackingStreamStatus(
-			payload.get("stream_status", TrackingStreamStatus.LIVE)
-		)
-		response = supabase.table("trackings").insert(
-			{
-				"shipment_id": shipment_id,
-				"stream_status": stream_status.value,
-			}
-		).execute()
-		return response.data[0]
+    @staticmethod
+    def add_tracking_point(
+        client: SupabaseClientProtocol, tracking_id: int, request: TrackingPointCreateRequest
+    ) -> TrackingPoint:
+        tracking = _select_one(client, "trackings", "tracking_id", tracking_id)
+        if tracking is None:
+            raise BusinessError(404, "Tracking not found", "TRACKING_NOT_FOUND")
 
-	@staticmethod
-	def add_tracking_point(tracking_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-		"""Add a location point to an existing tracking record."""
-		supabase = get_application_supabase_client()
-		tracking_response = (
-			supabase.table("trackings")
-			.select("tracking_id")
-			.eq("tracking_id", tracking_id)
-			.limit(1)
-			.execute()
-		)
-		if not tracking_response.data:
-			raise BusinessError(404, "Tracking not found", "TRACKING_NOT_FOUND")
+        payload = {
+            "tracking_id": tracking_id,
+            "latitude": request.latitude,
+            "longitude": request.longitude,
+        }
+        response = _database_operation(
+            "adding tracking point",
+            lambda: client.table("tracking_points").insert(payload).execute(),
+        )
+        rows = _database_operation("decoding created tracking point", lambda: _rows(response))
+        if not rows:
+            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
+        return _validated(TrackingPoint, rows[0], "validating created tracking point")
 
-		response = supabase.table("tracking_points").insert(
-			{
-				"tracking_id": tracking_id,
-				"latitude": payload["latitude"],
-				"longitude": payload["longitude"],
-			}
-		).execute()
-		return response.data[0]
+    @staticmethod
+    def get_tracking_by_shipment(
+        client: SupabaseClientProtocol, shipment_id: int
+    ) -> dict[str, Any]:
+        tracking = _select_one(client, "trackings", "shipment_id", shipment_id)
+        if tracking is None:
+            raise BusinessError(404, "Tracking not found", "TRACKING_NOT_FOUND")
 
-	@staticmethod
-	def get_tracking_by_shipment(shipment_id: int) -> dict[str, Any]:
-		"""Return a shipment tracking record and its location points."""
-		supabase = get_application_supabase_client()
-		tracking_response = (
-			supabase.table("trackings")
-			.select("*")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if not tracking_response.data:
-			raise BusinessError(404, "Tracking not found", "TRACKING_NOT_FOUND")
+        points_response = _database_operation(
+            "reading tracking points",
+            lambda: client.table("tracking_points")
+            .select("*")
+            .eq("tracking_id", tracking["tracking_id"])
+            .order("timestamp")
+            .execute(),
+        )
+        points = _database_operation("decoding tracking points", lambda: _rows(points_response))
+        return {
+            "tracking_id": tracking["tracking_id"],
+            "shipment_id": tracking["shipment_id"],
+            "stream_status": tracking["stream_status"],
+            "points": points,
+        }
 
-		tracking = tracking_response.data[0]
-		points_response = (
-			supabase.table("tracking_points")
-			.select("*")
-			.eq("tracking_id", tracking["tracking_id"])
-			.order("timestamp")
-			.execute()
-		)
-		return {
-			"tracking_id": tracking["tracking_id"],
-			"shipment_id": tracking["shipment_id"],
-			"stream_status": TrackingStreamStatus(tracking["stream_status"]).value,
-			"points": points_response.data,
-		}
+    @staticmethod
+    def update_milestone(
+        client: SupabaseClientProtocol,
+        shipment_id: int,
+        milestone: ShipmentMilestone,
+    ) -> dict[str, Any]:
+        shipment = _select_one(client, "shipments", "shipment_id", shipment_id)
+        if shipment is None:
+            raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
 
-	@staticmethod
-	def update_milestone(
-		shipment_id: int, milestone: ShipmentMilestone
-	) -> dict[str, Any]:
-		"""Update a shipment milestone when the transition is allowed."""
-		supabase = get_application_supabase_client()
-		shipment_response = (
-			supabase.table("shipments")
-			.select("*")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if not shipment_response.data:
-			raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
+        current_milestone = ShipmentMilestone(shipment["current_milestone"])
+        allowed_transitions = {
+            ShipmentMilestone.PICKED_UP: {ShipmentMilestone.IN_TRANSIT},
+            ShipmentMilestone.IN_TRANSIT: {ShipmentMilestone.DELIVERED},
+        }
+        allowed = allowed_transitions.get(current_milestone, set())
+        if milestone != ShipmentMilestone.DELIVERY_FAILED and milestone not in allowed:
+            raise BusinessError(
+                422,
+                "Invalid milestone transition",
+                "INVALID_MILESTONE_TRANSITION",
+            )
 
-		shipment = shipment_response.data[0]
-		current_milestone = ShipmentMilestone(shipment["current_milestone"])
-		allowed_transitions = {
-			ShipmentMilestone.PICKED_UP: {ShipmentMilestone.IN_TRANSIT},
-			ShipmentMilestone.IN_TRANSIT: {ShipmentMilestone.DELIVERED},
-		}
-		allowed = allowed_transitions.get(current_milestone, set())
-		if milestone != ShipmentMilestone.DELIVERY_FAILED and milestone not in allowed:
-			raise BusinessError(
-				422,
-				"Invalid milestone transition",
-				"INVALID_MILESTONE_TRANSITION",
-			)
+        _database_operation(
+            "updating shipment milestone",
+            lambda: client.table("shipments")
+            .update({"current_milestone": milestone.value})
+            .eq("shipment_id", shipment_id)
+            .execute(),
+        )
+        return {
+            "shipment_id": shipment_id,
+            "current_milestone": milestone.value,
+        }
 
-		response = (
-			supabase.table("shipments")
-			.update({"current_milestone": milestone.value})
-			.eq("shipment_id", shipment_id)
-			.execute()
-		)
-		return response.data[0]
+    @staticmethod
+    def create_pod(
+        client: SupabaseClientProtocol,
+        shipment_id: int,
+        request: ProofOfDeliveryCreateRequest,
+    ) -> ProofOfDelivery:
+        shipment = _select_one(client, "shipments", "shipment_id", shipment_id)
+        if shipment is None:
+            raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
 
-	@staticmethod
-	def create_pod(shipment_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-		"""Create proof of delivery for a delivered shipment."""
-		supabase = get_application_supabase_client()
-		shipment_response = (
-			supabase.table("shipments")
-			.select("*")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if not shipment_response.data:
-			raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
+        if ShipmentMilestone(shipment["current_milestone"]) != ShipmentMilestone.DELIVERED:
+            raise BusinessError(
+                409,
+                "Shipment has not been delivered",
+                "SHIPMENT_NOT_DELIVERED",
+            )
 
-		shipment = shipment_response.data[0]
-		if ShipmentMilestone(shipment["current_milestone"]) != ShipmentMilestone.DELIVERED:
-			raise BusinessError(
-				409,
-				"Shipment has not been delivered",
-				"SHIPMENT_NOT_DELIVERED",
-			)
+        existing_pod = _select_one(client, "proof_of_deliveries", "shipment_id", shipment_id)
+        if existing_pod is not None:
+            raise BusinessError(
+                409,
+                "Proof of delivery already exists",
+                "POD_ALREADY_EXISTS",
+            )
 
-		pod_response = (
-			supabase.table("proof_of_deliveries")
-			.select("pod_id")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if pod_response.data:
-			raise BusinessError(
-				409,
-				"Proof of delivery already exists",
-				"POD_ALREADY_EXISTS",
-			)
+        payload = {
+            "shipment_id": shipment_id,
+            "recipient_signature": request.recipient_signature,
+            "photo_evidence_url": request.photo_evidence_url,
+        }
+        response = _database_operation(
+            "creating proof of delivery",
+            lambda: client.table("proof_of_deliveries").insert(payload).execute(),
+        )
+        rows = _database_operation("decoding created proof of delivery", lambda: _rows(response))
+        if not rows:
+            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
+        pod = _validated(ProofOfDelivery, rows[0], "validating created proof of delivery")
 
-		response = supabase.table("proof_of_deliveries").insert(
-			{
-				"shipment_id": shipment_id,
-				"recipient_signature": payload["recipient_signature"],
-				"photo_evidence_url": payload["photo_evidence_url"],
-			}
-		).execute()
-		# TODO:
-		# Call OrderService.complete_order(order_id)
-		# after integration with Area A1.
-		return response.data[0]
+        order_id = shipment["order_id"]
+        try:
+            order_service.complete_order(client, order_id)
+        except BusinessError as exc:
+            if exc.error_code != "ORDER_NOT_READY_TO_COMPLETE":
+                raise
+            logger.info(
+                "Order %s not yet ready to complete after POD: %s",
+                order_id,
+                exc.message,
+            )
 
-	@staticmethod
-	def get_pod(shipment_id: int) -> dict[str, Any]:
-		"""Return proof of delivery for a shipment."""
-		supabase = get_application_supabase_client()
-		response = (
-			supabase.table("proof_of_deliveries")
-			.select("*")
-			.eq("shipment_id", shipment_id)
-			.limit(1)
-			.execute()
-		)
-		if not response.data:
-			raise BusinessError(404, "Proof of delivery not found", "POD_NOT_FOUND")
-		return response.data[0]
+        return pod
+
+    @staticmethod
+    def get_pod(
+        client: SupabaseClientProtocol, shipment_id: int
+    ) -> ProofOfDelivery:
+        row = _select_one(client, "proof_of_deliveries", "shipment_id", shipment_id)
+        if row is None:
+            raise BusinessError(404, "Proof of delivery not found", "POD_NOT_FOUND")
+        return _validated(ProofOfDelivery, row, "validating proof of delivery")

@@ -33,7 +33,8 @@ def _safe_error_message(result: ApiResult) -> str:
 
 @tracking_bp.route("/<int:order_id>")
 def view_tracking(order_id: int):
-    order_result = _api().get(f"/api/v1/orders/{order_id}")
+    api = _api()
+    order_result = api.get(f"/api/v1/orders/{order_id}")
     if not order_result.success or not isinstance(order_result.data, dict):
         return (
             render_template(
@@ -46,29 +47,46 @@ def view_tracking(order_id: int):
         )
 
     order = order_result.data
-    msg = (
-        "Tracking API endpoints are being integrated. "
-        "Shipment data will appear here once tracking routes are connected."
-    )
+    tracking_result = api.get(f"/api/v1/trackings/shipments/{order_id}")
+    shipment_data = None
+    error_message = None
+    if tracking_result.success and isinstance(tracking_result.data, dict):
+        tracking = tracking_result.data.get("tracking")
+        if tracking and tracking.get("points"):
+            shipment_data = {
+                "stream_status": tracking.get("stream_status"),
+                "points": tracking.get("points", []),
+            }
+    elif tracking_result.error_code != "TRACKING_NOT_FOUND":
+        error_message = _safe_error_message(tracking_result)
+
     return render_template(
         "tracking/tracking.html",
         order=order,
-        shipment=None,
-        error_message=msg,
+        shipment=shipment_data,
+        error_message=error_message,
     )
 
 
 @tracking_bp.route("/<int:order_id>/pod", methods=["GET", "POST"])
 def proof_of_delivery(order_id: int):
-    order_result = _api().get(f"/api/v1/orders/{order_id}")
+    api = _api()
+    order_result = api.get(f"/api/v1/orders/{order_id}")
     if not order_result.success or not isinstance(order_result.data, dict):
         return render_template("error.html", message="Order not found."), 404
+
+    order = order_result.data
+
+    existing_pod_result = api.get(f"/api/v1/trackings/shipments/{order_id}/pod")
+    existing_pod = None
+    if existing_pod_result.success and isinstance(existing_pod_result.data, dict):
+        existing_pod = existing_pod_result.data.get("pod")
 
     if request.method == "GET":
         return render_template(
             "tracking/pod.html",
-            order=order_result.data,
-            pod=None,
+            order=order,
+            pod=existing_pod,
             api_error=None,
         )
 
@@ -88,13 +106,32 @@ def proof_of_delivery(order_id: int):
         return (
             render_template(
                 "tracking/pod.html",
-                order=order_result.data,
-                pod=None,
+                order=order,
+                pod=existing_pod,
                 api_error=err,
                 api_error_message="Both signature and photo URL are required.",
             ),
             422,
         )
 
-    flash("Proof of delivery recorded (offline — API integration pending).", "info")
+    result = api.post(
+        f"/api/v1/trackings/shipments/{order_id}/pod",
+        json={
+            "recipient_signature": signature,
+            "photo_evidence_url": photo_url,
+        },
+    )
+    if not result.success:
+        return (
+            render_template(
+                "tracking/pod.html",
+                order=order,
+                pod=existing_pod,
+                api_error=result,
+                api_error_message=_safe_error_message(result),
+            ),
+            503,
+        )
+
+    flash("Proof of delivery recorded successfully.", "success")
     return redirect(url_for("tracking.view_tracking", order_id=order_id))

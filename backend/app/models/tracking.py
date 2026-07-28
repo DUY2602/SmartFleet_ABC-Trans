@@ -1,42 +1,32 @@
-from datetime import datetime
-from typing import Optional
+from pydantic import AwareDatetime, BaseModel
 
-from pydantic import BaseModel
-
-from app.core.enums import TrackingStreamStatus
+from backend.app.core.enums import TrackingStreamStatus
 
 
 class Tracking(BaseModel):
-    """Represents the current tracking state of a shipment."""
-
-    tracking_id: Optional[int] = None
+    tracking_id: int
     shipment_id: int
     stream_status: TrackingStreamStatus
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
 
 
 class TrackingPoint(BaseModel):
-    """Represents one recorded location update for a shipment tracking stream."""
-
-    point_id: Optional[int] = None
+    point_id: int
     tracking_id: int
-
-    """latitude and longitude can use Decimal type for more precision, but float is used here for simplicity"""
     latitude: float
     longitude: float
-
-
-    timestamp: Optional[datetime] = None
+    timestamp: AwareDatetime
 
 
 class ProofOfDelivery(BaseModel):
-    """Represents delivery confirmation and evidence for a completed shipment."""
-
-    pod_id: Optional[int] = None
+    pod_id: int
     shipment_id: int
     recipient_signature: str
     photo_evidence_url: str
-    timestamp: Optional[datetime] = None
+    timestamp: AwareDatetime
+
+
+__all__ = ["ProofOfDelivery", "Tracking", "TrackingPoint"]
 
 

@@ -1,6 +1,20 @@
 {% extends "base.html" %}
 {% block title %}New delivery request{% endblock %}
 
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  #route-map { background: #e2e8f0; border-radius: 0; min-height: 16rem; }
+  #route-map .leaflet-control-attribution { font-size: 9px; }
+  .ac-dropdown { position: absolute; left: 0; z-index: 50; width: 100%; margin-top: 2px; border-radius: 1rem; border: 1px solid #e2e8f0; background: #fff; box-shadow: 0 4px 20px rgba(0,0,0,.08); display: none; max-height: 240px; overflow-y: auto; }
+  .ac-dropdown.show { display: block; }
+  .ac-item { padding: 10px 14px; font-size: 13px; color: #1e293b; cursor: pointer; border-bottom: 1px solid #f1f5f9; }
+  .ac-item:last-child { border-bottom: 0; }
+  .ac-item:hover { background: #f0f4ff; }
+  .ac-item em { font-style: normal; color: #4338CA; font-weight: 600; }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
   <div class="mb-8">
@@ -42,7 +56,8 @@
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-success-500">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
                 </div>
-                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="street-address" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1">
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="off" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1" data-ac="pickup">
+                <div class="ac-dropdown" id="ac-pickup"></div>
               </div>
               {% for error in field_errors.get('pickup_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
             </div>
@@ -57,7 +72,8 @@
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-danger-500">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 </div>
-                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="street-address" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh">
+                <input class="w-full rounded-2xl border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="off" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh" data-ac="dropoff">
+                <div class="ac-dropdown" id="ac-dropoff"></div>
               </div>
               {% for error in field_errors.get('dropoff_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
             </div>
@@ -160,6 +176,20 @@
           </div>
         </div>
 
+        <div class="overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-sm">
+          <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-6 py-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">Route map</p>
+            <p class="mt-1 font-display text-base font-bold text-white">Live route preview</p>
+          </div>
+          <div id="route-map" class="h-64 w-full"></div>
+          <div id="route-info" class="hidden border-t border-ink-200/60 px-6 py-4">
+            <div class="flex items-center gap-6 text-sm">
+              <span class="text-ink-600">Distance: <strong class="text-ink-900" id="route-distance">—</strong></span>
+              <span class="text-ink-600">Est. time: <strong class="text-ink-900" id="route-duration">—</strong></span>
+            </div>
+          </div>
+        </div>
+
         <div class="rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
           <p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Good to know</p>
           <ul class="mt-4 space-y-3 text-sm text-ink-700">
@@ -180,5 +210,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
+<script>window.GDK_KEY = "{{ gogoduk_api_key }}";</script>
 <script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
 {% endblock %}

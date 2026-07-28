@@ -10,6 +10,7 @@ from backend.app.schemas.payment_schema import (
     PaymentMethodCreateRequest,
     PaymentMethodResponse,
     PaymentResponse,
+    PaymentStatusUpdateRequest,
     ReceiptCreateRequest,
     ReceiptResponse,
 )
@@ -85,6 +86,26 @@ def get_payment(
     return success_response(
         PaymentResponse.model_validate(payment.model_dump()),
         "Payment retrieved successfully",
+    )
+
+
+@router.patch(
+    "/payments/{payment_id}/status",
+    response_model=ApiResponse[PaymentResponse],
+    tags=["Payments"],
+    summary="Update payment status (e.g. verify COD)",
+)
+def update_payment_status(
+    payment_id: PositivePaymentId,
+    request: PaymentStatusUpdateRequest,
+    client: SupabaseDependency,
+) -> ApiResponse[PaymentResponse]:
+    payment = payment_service.PaymentService.update_payment_status(
+        client, payment_id, request.status
+    )
+    return success_response(
+        PaymentResponse.model_validate(payment.model_dump()),
+        "Payment status updated successfully",
     )
 
 

@@ -95,8 +95,13 @@ class FakeSupabase:
         "vehicles": "vehicle_id",
         "drivers": "driver_id",
         "dispatch_assignments": "assignment_id",
+        "payment_methods": "method_id",
         "payments": "payment_id",
+        "receipts": "receipt_id",
         "shipments": "shipment_id",
+        "trackings": "tracking_id",
+        "tracking_points": "point_id",
+        "proof_of_deliveries": "pod_id",
     }
 
     def __init__(self) -> None:
@@ -162,8 +167,13 @@ class FakeSupabase:
         id_column = self.id_columns[table_name]
         row.setdefault(id_column, self.next_id(table_name))
         now = self.next_timestamp()
-        row.setdefault("created_at", now)
-        if table_name in {"customers", "branches", "orders", "vehicles", "drivers", "payments", "shipments"}:
+        if table_name in {"tracking_points", "proof_of_deliveries"}:
+            row.setdefault("timestamp", now)
+        elif table_name == "receipts":
+            row.setdefault("issued_timestamp", now)
+        else:
+            row.setdefault("created_at", now)
+        if table_name in {"customers", "branches", "orders", "vehicles", "drivers", "payment_methods", "payments", "shipments", "trackings"}:
             row.setdefault("updated_at", now)
         if table_name == "dispatch_assignments":
             row.setdefault("assignment_timestamp", now)
@@ -226,6 +236,80 @@ class FakeSupabase:
             "created_at": self.timestamp(),
             "updated_at": self.timestamp(),
         }
+
+    def add_shipment(
+        self,
+        *,
+        shipment_id: int | None = None,
+        order_id: int = 1,
+        assignment_id: int = 1,
+        milestone: str = "PICKED_UP",
+    ) -> dict[str, Any]:
+        row = {
+            "shipment_id": shipment_id or self.next_id("shipments"),
+            "order_id": order_id,
+            "assignment_id": assignment_id,
+            "current_milestone": milestone,
+            "estimated_eta": None,
+            "created_at": self.timestamp(),
+            "updated_at": self.timestamp(),
+        }
+        self.tables["shipments"].append(row)
+        return row
+
+    def add_tracking(
+        self,
+        *,
+        tracking_id: int | None = None,
+        shipment_id: int = 1,
+        stream_status: str = "LIVE",
+    ) -> dict[str, Any]:
+        row = {
+            "tracking_id": tracking_id or self.next_id("trackings"),
+            "shipment_id": shipment_id,
+            "stream_status": stream_status,
+            "created_at": self.timestamp(),
+            "updated_at": self.timestamp(),
+        }
+        self.tables["trackings"].append(row)
+        return row
+
+    def add_tracking_point(
+        self,
+        *,
+        point_id: int | None = None,
+        tracking_id: int = 1,
+        latitude: float = 10.8231,
+        longitude: float = 106.6297,
+        timestamp_offset: int = 0,
+    ) -> dict[str, Any]:
+        row = {
+            "point_id": point_id or self.next_id("tracking_points"),
+            "tracking_id": tracking_id,
+            "latitude": latitude,
+            "longitude": longitude,
+            "timestamp": self.timestamp(timestamp_offset),
+        }
+        self.tables["tracking_points"].append(row)
+        return row
+
+    def add_pod(
+        self,
+        *,
+        pod_id: int | None = None,
+        shipment_id: int = 1,
+        recipient_signature: str = "Nguyen Van A",
+        photo_evidence_url: str = "https://example.com/photo.jpg",
+    ) -> dict[str, Any]:
+        row = {
+            "pod_id": pod_id or self.next_id("proof_of_deliveries"),
+            "shipment_id": shipment_id,
+            "recipient_signature": recipient_signature,
+            "photo_evidence_url": photo_evidence_url,
+            "timestamp": self.timestamp(),
+        }
+        self.tables["proof_of_deliveries"].append(row)
+        return row
 
     def add_order(
         self,
