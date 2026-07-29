@@ -7,7 +7,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    session,
     url_for,
 )
 
@@ -29,18 +28,13 @@ def _api() -> ApiClient:
 
 
 def _customer_choices() -> list[dict[str, Any]]:
-    combined: dict[int, dict[str, Any]] = {
-        int(customer["customer_id"]): dict(customer)
-        for customer in current_app.config["SEEDED_CUSTOMERS"]
-    }
-    for customer in session.get("created_customers", []):
-        if isinstance(customer, dict) and isinstance(customer.get("customer_id"), int):
-            combined[customer["customer_id"]] = {
-                "customer_id": customer["customer_id"],
-                "name": str(customer.get("name", "Customer")),
-                "account_class": str(customer.get("account_class", "")),
-            }
-    return [combined[customer_id] for customer_id in sorted(combined)]
+    result = _api().get("/api/v1/customers")
+    if not result.success or not isinstance(result.data, dict):
+        return []
+    customers = result.data.get("customers", [])
+    if not isinstance(customers, list):
+        return []
+    return sorted(customers, key=lambda c: c.get("customer_id", 0))
 
 
 def _field_errors(result: ApiResult) -> dict[str, list[str]]:
@@ -236,7 +230,7 @@ def assess_order(order_id: int):
         return render_template("error.html", message="The form expired. Please try again."), 400
     result = _api().post(f"/api/v1/orders/{order_id}/assess")
     if result.success:
-        return redirect(url_for("orders.assessment_result", order_id=order_id))
+        return redirect(url_for("orders.view_order", order_id=order_id))
     order_result = _api().get(f"/api/v1/orders/{order_id}")
     order = (
         order_result.data
@@ -256,13 +250,21 @@ def assess_order(order_id: int):
 
 @order_bp.get("/<int:order_id>/assessment")
 def assessment_result(order_id: int):
+    return view_order(order_id)
+
+
+@order_bp.get("/<int:order_id>/detail")
+def view_order(order_id: int):
     order_result = _api().get(f"/api/v1/orders/{order_id}")
     if not order_result.success or not isinstance(order_result.data, dict):
         return (
             render_template(
-                "order/assessment_result.html",
+                "order/order_detail.html",
                 order=None,
                 assessment=None,
+                payment=None,
+                dispatch=None,
+                tracking=None,
                 api_error=order_result,
                 api_error_message=_safe_error_message(order_result),
             ),
@@ -274,20 +276,36 @@ def assessment_result(order_id: int):
     if not assessment.success and not missing_assessment:
         return (
             render_template(
-                "order/assessment_result.html",
+                "order/order_detail.html",
                 order=order_result.data,
                 assessment=None,
+                payment=None,
+                dispatch=None,
+                tracking=None,
                 api_error=assessment,
                 api_error_message=_safe_error_message(assessment),
             ),
             _failure_status(assessment),
         )
     assessment_data = assessment.data if isinstance(assessment.data, dict) else None
+
+    payment = _api().get(f"/api/v1/orders/{order_id}/payment")
+    payment_data = payment.data if isinstance(payment.data, dict) and payment.success else None
+
+    dispatch = _api().get(f"/api/v1/orders/{order_id}/dispatch")
+    dispatch_data = dispatch.data if isinstance(dispatch.data, dict) and dispatch.success else None
+
+    tracking = _api().get(f"/api/v1/orders/{order_id}/tracking")
+    tracking_data = tracking.data if isinstance(tracking.data, dict) and tracking.success else None
+
     return render_template(
-        "order/assessment_result.html",
+        "order/order_detail.html",
         order=order_result.data,
         assessment=assessment_data,
         missing_assessment=missing_assessment,
+        payment=payment_data,
+        dispatch=dispatch_data,
+        tracking=tracking_data,
         api_error=None,
     )
 

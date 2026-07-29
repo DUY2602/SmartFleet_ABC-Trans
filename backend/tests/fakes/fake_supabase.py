@@ -88,7 +88,7 @@ class FakeRpcQuery:
 
 class FakeSupabase:
     id_columns = {
-        "customers": "customer_id",
+        "profiles": "customer_id",
         "branches": "branch_id",
         "orders": "order_id",
         "order_assessments": "assessment_id",
@@ -122,9 +122,12 @@ class FakeSupabase:
             client.branch(2, "Thu Duc", "Thu Duc City"),
             client.branch(3, "Binh Duong", "Binh Duong"),
         ]
-        client.tables["customers"] = [
-            client.customer(1, "Nguyen Minh Anh", "INDIVIDUAL", 5_000_000),
-            client.customer(2, "Saigon Retail Company", "B2B", 250_000_000),
+        client.tables["profiles"] = [
+            client.profile(1, "Nguyen Minh Anh", "customer", "INDIVIDUAL", 5_000_000, email="minhanh@example.vn"),
+            client.profile(2, "Tran Gia Bao", "customer", "INDIVIDUAL", 12_000_000, email="giabao@example.vn"),
+            client.profile(3, "Saigon Retail Company", "customer", "B2B", 250_000_000, email="info@saigonretail.vn"),
+            client.profile(4, "Mekong Foods Distribution", "customer", "B2B", 500_000_000, email="ops@mekongfoods.vn"),
+            client.profile(100, "System Admin", "admin", "INDIVIDUAL", 0, email="admin@smartfleet.vn"),
         ]
         client.tables["vehicles"] = [
             client.vehicle(1, 1, 12, "AVAILABLE"),
@@ -173,7 +176,7 @@ class FakeSupabase:
             row.setdefault("issued_timestamp", now)
         else:
             row.setdefault("created_at", now)
-        if table_name in {"customers", "branches", "orders", "vehicles", "drivers", "payment_methods", "payments", "shipments", "trackings"}:
+        if table_name in {"profiles", "branches", "orders", "vehicles", "drivers", "payment_methods", "payments", "shipments", "trackings"}:
             row.setdefault("updated_at", now)
         if table_name == "dispatch_assignments":
             row.setdefault("assignment_timestamp", now)
@@ -190,12 +193,18 @@ class FakeSupabase:
                 updated.append(deepcopy(row))
         return updated
 
-    def customer(
-        self, customer_id: int, name: str, account_class: str, credit_limit: float
+    def profile(
+        self, customer_id: int, name: str, role: str, account_class: str, credit_limit: float,
+        email: str | None = None, password: str = "password",
     ) -> dict[str, Any]:
+        import hashlib
+        password_hash = hashlib.sha256(("abc-trans-smartfm" + password).encode()).hexdigest()
         return {
             "customer_id": customer_id,
             "name": name,
+            "email": email or f"cust{customer_id}@example.vn",
+            "password_hash": password_hash,
+            "role": role,
             "account_class": account_class,
             "credit_limit": credit_limit,
             "created_at": self.timestamp(),

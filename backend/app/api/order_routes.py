@@ -6,19 +6,38 @@ from supabase import Client
 from backend.app.core.enums import OrderStatus
 from backend.app.core.response import ApiResponse, success_response
 from backend.app.core.supabase_client import get_supabase_client
+from backend.app.schemas.dispatch_schema import (
+    DispatchAssignmentResponse,
+    DriverResponse,
+    VehicleResponse,
+)
 from backend.app.schemas.order_schema import (
     AssessmentReadResponse,
     AssessmentResponse,
     BranchListData,
     BranchResponse,
     CustomerCreateRequest,
+    CustomerListData,
     CustomerResponse,
     OrderCompletionResponse,
     OrderCreateRequest,
+    OrderDispatchResponse,
     OrderListData,
+    OrderPaymentResponse,
     OrderResponse,
+    OrderTrackingResponse,
+    ShipmentBrief,
+)
+from backend.app.schemas.payment_schema import PaymentMethodResponse, PaymentResponse, ReceiptResponse
+from backend.app.schemas.tracking_schema import (
+    ProofOfDeliveryResponse,
+    TrackingPointResponse,
+    TrackingResponse,
 )
 from backend.app.services import order_service
+from backend.app.services.dispatch_service import get_dispatch_by_order
+from backend.app.services.payment_service import PaymentService
+from backend.app.services.tracking_service import get_tracking_by_order
 
 router = APIRouter()
 
@@ -28,6 +47,20 @@ PositiveCustomerIdQuery = Annotated[int | None, Query(gt=0)]
 
 
 PositiveCustomerId = Annotated[int, Path(gt=0)]
+
+
+@router.get(
+    "/customers",
+    response_model=ApiResponse[CustomerListData],
+    tags=["Customers"],
+    summary="List customers",
+)
+def list_customers(client: SupabaseDependency) -> ApiResponse[CustomerListData]:
+    customers = order_service.list_customers(client)
+    data = CustomerListData(
+        customers=[CustomerResponse.model_validate(c.model_dump()) for c in customers]
+    )
+    return success_response(data, "Customers retrieved successfully")
 
 
 @router.get(
@@ -178,3 +211,97 @@ def complete_order(
         OrderCompletionResponse(order_id=order_id, status=completed_status),
         "Order completed successfully",
     )
+
+
+@router.get(
+    "/orders/{order_id}/payment",
+    response_model=ApiResponse[OrderPaymentResponse],
+    tags=["Orders"],
+    summary="Get payment info for an order",
+)
+def get_order_payment(
+    order_id: PositiveOrderId, client: SupabaseDependency
+) -> ApiResponse[OrderPaymentResponse]:
+    method = receipt = payment = None
+    try:
+        method = PaymentService.get_payment_method(client, order_id)
+        method = PaymentMethodResponse.model_validate(method.model_dump())
+    except Exception:
+        pass
+
+    try:
+        payment = PaymentService.get_payment(client, order_id)
+        payment = PaymentResponse.model_validate(payment.model_dump())
+    except Exception:
+        pass
+
+    if payment is not None:
+        try:
+            receipt = PaymentService.get_receipt(client, payment.payment_id)
+            receipt = ReceiptResponse.model_validate(receipt.model_dump())
+        except Exception:
+            pass
+
+    data = OrderPaymentResponse(method=method, payment=payment, receipt=receipt)
+    return success_response(data, "Payment info retrieved successfully")
+
+
+@router.get(
+    "/orders/{order_id}/dispatch",
+    response_model=ApiResponse[OrderDispatchResponse],
+    tags=["Orders"],
+    summary="Get dispatch info for an order",
+)
+def get_order_dispatch(
+    order_id: PositiveOrderId, client: SupabaseDependency
+) -> ApiResponse[OrderDispatchResponse]:
+    raw = get_dispatch_by_order(client, order_id)
+    if raw is None:
+        return success_response(OrderDispatchResponse(), "No dispatch info found")
+
+    assignment = DispatchAssignmentResponse.model_validate(raw["assignment"])
+    vehicle = VehicleResponse.model_validate(raw["vehicle"])
+    driver = DriverResponse.model_validate(raw["driver"])
+    shipment = (
+        ShipmentBrief.model_validate(raw["shipment"]) if raw["shipment"] else None
+    )
+
+    data = OrderDispatchResponse(
+        assignment=assignment, vehicle=vehicle, driver=driver, shipment=shipment
+    )
+    return success_response(data, "Dispatch info retrieved successfully")
+
+
+@router.get(
+    "/orders/{order_id}/tracking",
+    response_model=ApiResponse[OrderTrackingResponse],
+    tags=["Orders"],
+    summary="Get tracking info for an order",
+)
+def get_order_tracking(
+    order_id: PositiveOrderId, client: SupabaseDependency
+) -> ApiResponse[OrderTrackingResponse]:
+    raw = get_tracking_by_order(client, order_id)
+    if raw is None:
+        return success_response(OrderTrackingResponse(), "No tracking info found")
+
+    shipment = (
+        ShipmentBrief.model_validate(raw["shipment"]) if raw["shipment"] else None
+    )
+
+    tracking = pod = None
+    if raw.get("tracking"):
+        points = [
+            TrackingPointResponse.model_validate(p) for p in raw["tracking"].get("points", [])
+        ]
+        tracking = TrackingResponse(
+            tracking_id=raw["tracking"]["tracking_id"],
+            shipment_id=raw["tracking"]["shipment_id"],
+            stream_status=raw["tracking"]["stream_status"],
+            points=points,
+        )
+    if raw.get("pod"):
+        pod = ProofOfDeliveryResponse.model_validate(raw["pod"])
+
+    data = OrderTrackingResponse(shipment=shipment, tracking=tracking, pod=pod)
+    return success_response(data, "Tracking info retrieved successfully")

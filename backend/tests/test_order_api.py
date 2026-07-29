@@ -25,7 +25,7 @@ def test_customer_creation_returns_201_envelope(
 ) -> None:
     response = api_client.post(
         "/api/v1/customers",
-        json={"name": "  Example Customer  ", "account_class": "INDIVIDUAL"},
+        json={"name": "  Example Customer  ", "email": "test@example.vn", "password": "password", "account_class": "INDIVIDUAL"},
     )
 
     assert response.status_code == 201
@@ -35,7 +35,7 @@ def test_customer_creation_returns_201_envelope(
     assert body["error_code"] is None
     assert body["data"]["name"] == "Example Customer"
     assert body["data"]["credit_limit"] == 0
-    assert len(fake_supabase.tables["customers"]) == 3
+    assert len(fake_supabase.tables["profiles"]) == 6
 
 
 def test_branch_list_is_sorted(api_client: TestClient) -> None:

@@ -229,3 +229,22 @@ class DispatchService:
         shipment = _validated(Shipment, shipment_rows[0], "validating created shipment")
 
         return assignment, shipment
+
+
+def get_dispatch_by_order(
+    client: SupabaseClientProtocol, order_id: int
+) -> dict[str, Any] | None:
+    assignment_row = _select_one(client, "dispatch_assignments", "order_id", order_id)
+    if assignment_row is None:
+        return None
+
+    vehicle_row = _select_one(client, "vehicles", "vehicle_id", assignment_row["vehicle_id"])
+    driver_row = _select_one(client, "drivers", "driver_id", assignment_row["driver_id"])
+    shipment_row = _select_one(client, "shipments", "order_id", order_id)
+
+    return {
+        "assignment": assignment_row,
+        "vehicle": vehicle_row,
+        "driver": driver_row,
+        "shipment": shipment_row,
+    }

@@ -63,10 +63,10 @@
                   <td class="px-5 py-4">
                     {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] and user.role == 'admin' %}
                       <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-sm font-medium text-brand-700 hover:text-brand-600" type="submit">Assess</button></form>
-                    {% elif order.status == 'APPROVED_PENDING_PAYMENT' %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay</a>
+                    {% elif order.status == 'APPROVED_PENDING_PAYMENT' and user.role != 'admin' %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay</a>
                     {% elif order.status == 'CONFIRMED_FOR_DISPATCH' and user.role == 'admin' %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Dispatch</a>
                     {% elif order.status in ['DISPATCHED', 'COMPLETED'] %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
-                    {% else %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('orders.assessment_result', order_id=order.order_id) }}">View</a>
+                    {% else %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View</a>
                     {% endif %}
                   </td>
                 </tr>

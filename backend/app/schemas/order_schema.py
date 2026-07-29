@@ -1,14 +1,26 @@
+from decimal import Decimal
 from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from backend.app.core.enums import AccountClass, AssessmentOutcome, OrderStatus
+from backend.app.core.enums import (
+    AccountClass,
+    AssessmentOutcome,
+    DriverStatus,
+    MethodType,
+    OrderStatus,
+    PaymentStatus,
+    ShipmentMilestone,
+    VehicleStatus,
+)
 
 SUPPORTED_SERVICE_TYPES = {"STANDARD", "EXPRESS"}
 
 
 class CustomerCreateRequest(BaseModel):
     name: str
+    email: str
+    password: str
     account_class: AccountClass
     credit_limit: float = Field(default=0, ge=0)
 
@@ -20,14 +32,34 @@ class CustomerCreateRequest(BaseModel):
             raise ValueError("Customer name must not be blank")
         return normalized
 
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if "@" not in normalized or "." not in normalized:
+            raise ValueError("A valid email is required")
+        return normalized
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        if len(value) < 4:
+            raise ValueError("Password must be at least 4 characters")
+        return value
+
 
 class CustomerResponse(BaseModel):
     customer_id: int
     name: str
+    email: str
     account_class: AccountClass
     credit_limit: float
     created_at: AwareDatetime
     updated_at: AwareDatetime
+
+
+class CustomerListData(BaseModel):
+    customers: list[CustomerResponse]
 
 
 class BranchResponse(BaseModel):
@@ -129,16 +161,115 @@ class OrderCompletionResponse(BaseModel):
     status: OrderStatus
 
 
+class PaymentMethodBrief(BaseModel):
+    method_id: int
+    order_id: int
+    method_type: MethodType
+
+
+class PaymentBrief(BaseModel):
+    payment_id: int
+    order_id: int
+    amount: Decimal
+    status: PaymentStatus
+    attempt_count: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class ReceiptBrief(BaseModel):
+    receipt_id: int
+    payment_id: int
+    receipt_reference: str
+    issued_timestamp: AwareDatetime
+
+
+class OrderPaymentResponse(BaseModel):
+    method: PaymentMethodBrief | None = None
+    payment: PaymentBrief | None = None
+    receipt: ReceiptBrief | None = None
+
+
+class DispatchVehicleBrief(BaseModel):
+    vehicle_id: int
+    plate_number: str
+    capacity_volume: Decimal
+
+
+class DispatchDriverBrief(BaseModel):
+    driver_id: int
+    full_name: str
+    license_class: str
+
+
+class DispatchAssignmentBrief(BaseModel):
+    assignment_id: int
+    order_id: int
+    vehicle_id: int
+    driver_id: int
+    assignment_timestamp: AwareDatetime
+    created_at: AwareDatetime
+
+
+class ShipmentBrief(BaseModel):
+    shipment_id: int
+    order_id: int
+    assignment_id: int
+    current_milestone: ShipmentMilestone
+    estimated_eta: AwareDatetime | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class OrderDispatchResponse(BaseModel):
+    assignment: DispatchAssignmentBrief | None = None
+    vehicle: DispatchVehicleBrief | None = None
+    driver: DispatchDriverBrief | None = None
+    shipment: ShipmentBrief | None = None
+
+
+class TrackingPointBrief(BaseModel):
+    point_id: int
+    latitude: float
+    longitude: float
+    timestamp: AwareDatetime
+
+
+class TrackingBrief(BaseModel):
+    tracking_id: int
+    shipment_id: int
+    stream_status: str
+    points: list[TrackingPointBrief] = []
+
+
+class ProofOfDeliveryBrief(BaseModel):
+    pod_id: int
+    shipment_id: int
+    recipient_signature: str
+    photo_evidence_url: str
+    timestamp: AwareDatetime
+
+
+class OrderTrackingResponse(BaseModel):
+    shipment: ShipmentBrief | None = None
+    tracking: TrackingBrief | None = None
+    pod: ProofOfDeliveryBrief | None = None
+
+
 __all__ = [
     "AssessmentReadResponse",
     "AssessmentResponse",
     "BranchListData",
     "BranchResponse",
     "CustomerCreateRequest",
+    "CustomerListData",
     "CustomerResponse",
     "OrderCompletionResponse",
     "OrderCreateRequest",
     "OrderListData",
+    "OrderPaymentResponse",
     "OrderResponse",
+    "OrderTrackingResponse",
     "SearchCriteriaRequest",
+    "ShipmentBrief",
 ]

@@ -89,39 +89,35 @@ def test_valid_csrf_token_allows_assessment_post(stub_api) -> None:
     assert stub_api.calls[0]["path"] == "/api/v1/orders/1/assess"
 
 
-def test_created_customer_session_is_bounded(guest_client, stub_api) -> None:
-    for customer_id in range(10, 21):
-        stub_api.queue(
-            "POST",
-            "/api/v1/customers",
-            success(
-                {
-                    "customer_id": customer_id,
-                    "name": f"Customer {customer_id}",
-                    "account_class": "B2B",
-                    "credit_limit": 999999,
-                },
-                201,
-            ),
-        )
-        response = guest_client.post(
-            "/register",
-            data={
-                "name": f"Customer {customer_id}",
-                "email": f"cust{customer_id}@example.vn",
+def test_registration_creates_customer_and_redirects(guest_client, stub_api) -> None:
+    stub_api.queue(
+        "POST",
+        "/api/v1/customers",
+        success(
+            {
+                "customer_id": 1,
+                "name": "Test User",
+                "account_class": "INDIVIDUAL",
+                "credit_limit": 0,
+                "email": "test@example.vn",
             },
-        )
-        assert response.status_code == 302
+            201,
+        ),
+    )
+    response = guest_client.post(
+        "/register",
+        data={
+            "name": "Test User",
+            "email": "test@example.vn",
+            "password": "validpass123",
+        },
+    )
+    assert response.status_code == 302
 
-    with guest_client.session_transaction() as browser_session:
-        customers = browser_session.get("created_customers", [])
 
-    assert len(customers) == 10
-    assert all(c.get("email") for c in customers)
-
-
-def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api) -> None:
+def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api, customers_result) -> None:
     stub_api.queue("GET", "/api/v1/orders", success({"orders": []}))
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders?customer_id=-2&status=NOT_A_STATUS")
 
@@ -130,7 +126,7 @@ def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api) 
     assert stub_api.calls[0]["params"] is None
 
 
-def test_malformed_order_snapshot_does_not_crash_recent_orders(flask_client, stub_api) -> None:
+def test_malformed_order_snapshot_does_not_crash_recent_orders(flask_client, stub_api, customers_result) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/orders",
@@ -149,6 +145,7 @@ def test_malformed_order_snapshot_does_not_crash_recent_orders(flask_client, stu
             }
         ),
     )
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders")
 
@@ -156,12 +153,13 @@ def test_malformed_order_snapshot_does_not_crash_recent_orders(flask_client, stu
     assert b"Pending assessment" in response.data
 
 
-def test_backend_500_uses_safe_frontend_message(flask_client, stub_api) -> None:
+def test_backend_500_uses_safe_frontend_message(flask_client, stub_api, customers_result) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/orders",
         ApiResult(False, 500, None, "private database detail", "DATABASE_ERROR"),
     )
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders")
 

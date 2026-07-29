@@ -60,9 +60,10 @@ def valid_order_form() -> dict[str, str]:
 
 
 def test_new_order_page_loads_branches_and_seeded_customers(
-    flask_client, stub_api, branches_result
+    flask_client, stub_api, branches_result, customers_result
 ) -> None:
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders/new")
 
@@ -72,25 +73,26 @@ def test_new_order_page_loads_branches_and_seeded_customers(
     assert b"Mekong Foods Distribution" in response.data
 
 
-def test_session_customer_is_displayed(flask_client, stub_api, branches_result) -> None:
-    with flask_client.session_transaction() as browser_session:
-        browser_session["created_customers"] = [
-            {"customer_id": 12, "name": "Session Customer", "account_class": "B2B"}
-        ]
+def test_query_customer_id_preselects_option(
+    flask_client, stub_api, branches_result, customers_result
+) -> None:
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
-    response = flask_client.get("/orders/new?customer_id=12")
+    response = flask_client.get("/orders/new?customer_id=4")
 
-    assert b"Session Customer" in response.data
-    assert b'value="12"' in response.data
+    assert b"Mekong Foods Distribution" in response.data
+    assert b'value="4"' in response.data
+    assert b'selected' in response.data
 
 
-def test_branch_backend_failure_disables_form(flask_client, stub_api) -> None:
+def test_branch_backend_failure_disables_form(flask_client, stub_api, customers_result) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/branches",
         failure(None, "BACKEND_UNAVAILABLE", "The backend service is unavailable."),
     )
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders/new")
 
@@ -122,11 +124,12 @@ def test_clarification_choice_sends_null_service_type(flask_client, stub_api) ->
 
 
 def test_invalid_numeric_form_does_not_crash_and_preserves_value(
-    flask_client, stub_api, branches_result
+    flask_client, stub_api, branches_result, customers_result
 ) -> None:
     form = valid_order_form()
     form["volume_m3"] = "not-a-number"
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.post("/orders/new", data=form)
 
@@ -135,7 +138,7 @@ def test_invalid_numeric_form_does_not_crash_and_preserves_value(
     assert b"not-a-number" in response.data
 
 
-def test_backend_validation_preserves_fields(flask_client, stub_api, branches_result) -> None:
+def test_backend_validation_preserves_fields(flask_client, stub_api, branches_result, customers_result) -> None:
     details = [{"loc": ["body", "search_criteria", "pickup_location"], "msg": "Must not be blank"}]
     stub_api.queue(
         "POST",
@@ -143,6 +146,7 @@ def test_backend_validation_preserves_fields(flask_client, stub_api, branches_re
         failure(422, "VALIDATION_ERROR", "Validation failed", details),
     )
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
     form = valid_order_form()
     form["pickup_location"] = "Saved input"
 
@@ -161,10 +165,11 @@ def test_backend_validation_preserves_fields(flask_client, stub_api, branches_re
     ],
 )
 def test_missing_reference_errors_are_displayed(
-    flask_client, stub_api, branches_result, code: str, message: str
+    flask_client, stub_api, branches_result, customers_result, code: str, message: str
 ) -> None:
     stub_api.queue("POST", "/api/v1/orders", failure(404, code, message))
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.post("/orders/new", data=valid_order_form())
 
@@ -189,7 +194,7 @@ def test_assessment_post_calls_backend_and_redirects(flask_client, stub_api) -> 
     response = flask_client.post("/orders/1/assess")
 
     assert response.status_code == 302
-    assert response.headers["Location"].endswith("/orders/1/assessment")
+    assert response.headers["Location"].endswith("/orders/1/detail")
     assert stub_api.calls[0]["path"] == "/api/v1/orders/1/assess"
 
 
@@ -249,8 +254,9 @@ def test_missing_assessment_shows_post_action(flask_client, stub_api) -> None:
     assert b'action="/orders/1/assess"' in response.data
 
 
-def test_recent_orders_displays_rows(flask_client, stub_api) -> None:
+def test_recent_orders_displays_rows(flask_client, stub_api, customers_result) -> None:
     stub_api.queue("GET", "/api/v1/orders", success({"orders": [order_data()]}))
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders")
 
@@ -259,8 +265,9 @@ def test_recent_orders_displays_rows(flask_client, stub_api) -> None:
     assert b"Pending assessment" in response.data
 
 
-def test_recent_orders_empty_state(flask_client, stub_api) -> None:
+def test_recent_orders_empty_state(flask_client, stub_api, customers_result) -> None:
     stub_api.queue("GET", "/api/v1/orders", success({"orders": []}))
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders")
 
@@ -276,9 +283,10 @@ def test_recent_orders_empty_state(flask_client, stub_api) -> None:
     ],
 )
 def test_recent_order_filters_are_passed_to_backend(
-    flask_client, stub_api, query: str, expected_params: dict[str, Any]
+    flask_client, stub_api, customers_result, query: str, expected_params: dict[str, Any]
 ) -> None:
     stub_api.queue("GET", "/api/v1/orders", success({"orders": []}))
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     flask_client.get(f"/orders?{query}")
 
@@ -286,7 +294,7 @@ def test_recent_order_filters_are_passed_to_backend(
 
 
 def test_backend_unavailable_does_not_expose_exception_text(
-    flask_client, stub_api, branches_result
+    flask_client, stub_api, branches_result, customers_result
 ) -> None:
     stub_api.queue(
         "POST",
@@ -294,6 +302,7 @@ def test_backend_unavailable_does_not_expose_exception_text(
         failure(None, "BACKEND_UNAVAILABLE", "The backend service is currently unavailable."),
     )
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.post("/orders/new", data=valid_order_form())
 
@@ -303,9 +312,10 @@ def test_backend_unavailable_does_not_expose_exception_text(
 
 
 def test_order_form_has_accessible_labels_and_works_without_javascript(
-    flask_client, stub_api, branches_result
+    flask_client, stub_api, branches_result, customers_result
 ) -> None:
     stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders/new")
 
@@ -322,12 +332,13 @@ def test_order_form_has_accessible_labels_and_works_without_javascript(
     assert b"Create order" in response.data
 
 
-def test_recent_orders_never_exposes_complete_action(flask_client, stub_api) -> None:
+def test_recent_orders_never_exposes_complete_action(flask_client, stub_api, customers_result) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/orders",
         success({"orders": [order_data(status="APPROVED_PENDING_PAYMENT")]}),
     )
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
 
     response = flask_client.get("/orders")
 

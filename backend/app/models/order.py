@@ -9,6 +9,7 @@ from backend.app.core.enums import AccountClass, AssessmentOutcome, OrderStatus
 class Customer(BaseModel):
     customer_id: int
     name: str
+    email: str
     account_class: AccountClass
     credit_limit: Decimal
     created_at: AwareDatetime

@@ -1,8 +1,5 @@
 import logging
 import secrets
-from urllib.parse import urlencode
-
-import requests as http_requests
 
 from flask import (
     Blueprint,
@@ -16,14 +13,7 @@ from flask import (
 )
 
 from frontend.api_client import ApiClient
-from frontend.security import (
-    csrf_is_valid,
-    is_authenticated,
-    login_user,
-    logout_user,
-    register_user_password,
-    verify_user_password,
-)
+from frontend.security import csrf_is_valid, is_authenticated, login_user, logout_user
 
 logger = logging.getLogger(__name__)
 
@@ -32,38 +22,6 @@ auth_bp = Blueprint("auth", __name__)
 
 def _api() -> ApiClient:
     return current_app.extensions["api_client"]
-
-
-def _send_confirm_email(email: str, password: str, redirect_to: str) -> None:
-    url = current_app.config.get("SUPABASE_URL", "")
-    key = current_app.config.get("SUPABASE_KEY", "")
-    if not url or not key:
-        logger.warning("Supabase Auth not configured; skipping confirmation email")
-        return
-    try:
-        http_requests.post(
-            f"{url}/auth/v1/signup",
-            params={"redirect_to": redirect_to},
-            json={"email": email, "password": password, "redirect_to": redirect_to},
-            headers={"apikey": key, "Content-Type": "application/json"},
-            timeout=10,
-        )
-    except Exception:
-        logger.exception("Supabase confirmation email failed for %s", email)
-
-
-def _find_account(email: str) -> tuple[dict, str] | None:
-    email_lower = email.strip().lower()
-    for a in current_app.config.get("SEEDED_ADMINS", ()):
-        if a.get("email", "").lower() == email_lower:
-            return a, "admin"
-    for c in current_app.config.get("SEEDED_CUSTOMERS", ()):
-        if c.get("email", "").lower() == email_lower:
-            return c, "customer"
-    for c in session.get("created_customers", []):
-        if c.get("email", "").lower() == email_lower:
-            return c, "customer"
-    return None
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
@@ -83,18 +41,26 @@ def login():
             error = "Email and password are required."
             return render_template("auth/login.html", error=error)
 
-        account = _find_account(email)
-        if account is None:
-            error = "Account not found. Please register first."
+        result = _api().post("/api/v1/auth/login", json={
+            "email": email,
+            "password": password,
+        })
+        if not result.success:
+            if result.error_code == "ACCOUNT_NOT_FOUND":
+                error = "Account not found. Please register first."
+            elif result.error_code == "INVALID_CREDENTIALS":
+                error = "Incorrect password."
+            else:
+                error = "The service could not complete this request. Please try again later."
             return render_template("auth/login.html", error=error)
 
-        account_data, role = account
-        user_id = account_data.get("user_id") or account_data.get("customer_id")
-        name = account_data.get("name", "")
-
-        if user_id is None or not verify_user_password(user_id, password):
-            error = "Incorrect password."
+        if not isinstance(result.data, dict):
+            error = "The service returned an invalid response. Please try again later."
             return render_template("auth/login.html", error=error)
+
+        user_id = result.data.get("user_id")
+        name = result.data.get("name", "")
+        role = result.data.get("role", "customer")
 
         login_user(user_id, name, role)
         flash(f"Welcome back, {name}.", "success")
@@ -125,19 +91,23 @@ def register():
     if not email or "@" not in email:
         field_errors["email"] = ["A valid email is required."]
 
+    password = values.get("password", "").strip()
+    if len(password) < 4:
+        field_errors["password"] = ["Password must be at least 4 characters."]
+
     if field_errors:
         return (
             render_template("auth/register.html", form_values=values, field_errors=field_errors),
             422,
         )
 
-    temp_password = secrets.token_urlsafe(32)
-    set_pw_url = url_for("auth.set_password", email=email, _external=True)
-
-    result = _api().post(
-        "/api/v1/customers",
-        json={"name": name, "account_class": "INDIVIDUAL", "credit_limit": 0},
-    )
+    result = _api().post("/api/v1/customers", json={
+        "name": name,
+        "email": email,
+        "password": password,
+        "account_class": "INDIVIDUAL",
+        "credit_limit": 0,
+    })
     if not result.success:
         if result.error_code == "VALIDATION_ERROR" and isinstance(result.data, list):
             for detail in result.data:
@@ -153,64 +123,8 @@ def register():
             422,
         )
 
-    if not isinstance(result.data, dict) or not isinstance(result.data.get("customer_id"), int):
-        return render_template("error.html"), 503
-
-    customer_id = result.data["customer_id"]
-    register_user_password(customer_id, temp_password)
-
-    _send_confirm_email(email, temp_password, redirect_to=set_pw_url)
-
-    created = [
-        c for c in session.get("created_customers", [])
-        if c.get("customer_id") != customer_id
-    ]
-    minimal = {
-        "customer_id": customer_id,
-        "name": name,
-        "account_class": "INDIVIDUAL",
-        "email": email,
-    }
-    session["created_customers"] = (created + [minimal])[-10:]
-
-    flash("Account created. Check your email to confirm, then set your password.", "success")
+    flash("Account created. You can now log in.", "success")
     return redirect(url_for("auth.login"))
-
-
-@auth_bp.route("/set-password", methods=["GET", "POST"])
-def set_password():
-    if is_authenticated():
-        return redirect(url_for("dashboard.index"))
-
-    email = (request.form.get("email") or request.args.get("email", "")).strip().lower()
-
-    if request.method == "GET":
-        if not email:
-            return redirect(url_for("auth.login"))
-        return render_template("auth/set_password.html", email=email, error=None)
-
-    if not csrf_is_valid():
-        return render_template("error.html", message="The form expired. Please try again."), 400
-
-    password = request.form.get("password", "")
-    if len(password) < 4:
-        return render_template("auth/set_password.html", email=email,
-                               error="Password must be at least 4 characters.")
-
-    account = _find_account(email)
-    if account is None:
-        return render_template("auth/set_password.html", email=email,
-                               error="Account not found. Please register first.")
-
-    account_data, role = account
-    user_id = account_data.get("user_id") or account_data.get("customer_id")
-    name = account_data.get("name", "")
-
-    register_user_password(user_id, password)
-
-    login_user(user_id, name, role)
-    flash(f"Welcome, {name}. Your account is active.", "success")
-    return redirect(url_for("dashboard.index"))
 
 
 @auth_bp.route("/logout", methods=["POST"])

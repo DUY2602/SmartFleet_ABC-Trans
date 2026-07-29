@@ -15,9 +15,10 @@ from backend.tests.fakes.fake_supabase import FakeSupabase
 
 def test_empty_insert_result_becomes_safe_database_error() -> None:
     client = FakeSupabase()
-    client.table_response_overrides["customers"] = []
+    client.table_response_overrides["profiles"] = []
     request = CustomerCreateRequest(
-        name="Audit Customer", account_class="INDIVIDUAL", credit_limit=0
+        name="Audit Customer", email="audit@example.vn", password="password",
+        account_class="INDIVIDUAL", credit_limit=0,
     )
 
     with pytest.raises(BusinessError) as error:

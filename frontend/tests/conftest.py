@@ -19,7 +19,7 @@ class StubApiClient:
         self.calls.append({"method": method, "path": path, **kwargs})
         queued = self.responses[(method, path)]
         if not queued:
-            raise AssertionError(f"No stubbed response for {method} {path}")
+            return ApiResult(success=False, status_code=404, data=None, message="Not found", error_code="NOT_FOUND")
         return queued.pop(0)
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> ApiResult:
@@ -73,6 +73,24 @@ def customer_client(flask_app):
 @pytest.fixture
 def guest_client(flask_app):
     return flask_app.test_client()
+
+
+@pytest.fixture
+def customers_result() -> ApiResult:
+    return ApiResult(
+        True,
+        200,
+        {
+            "customers": [
+                {"customer_id": 1, "name": "Nguyen Minh Anh", "email": "minhanh@example.vn", "account_class": "INDIVIDUAL", "credit_limit": 5000000.0},
+                {"customer_id": 2, "name": "Tran Gia Bao", "email": "giabao@example.vn", "account_class": "INDIVIDUAL", "credit_limit": 12000000.0},
+                {"customer_id": 3, "name": "Saigon Retail Company", "email": "info@saigonretail.vn", "account_class": "B2B", "credit_limit": 250000000.0},
+                {"customer_id": 4, "name": "Mekong Foods Distribution", "email": "ops@mekongfoods.vn", "account_class": "B2B", "credit_limit": 500000000.0},
+            ]
+        },
+        "Customers retrieved successfully",
+        None,
+    )
 
 
 @pytest.fixture

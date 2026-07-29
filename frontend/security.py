@@ -3,7 +3,6 @@ import secrets
 
 from flask import current_app, request, session
 
-USER_PASSWORDS: dict[int, str] = {}
 _ADMIN_PASSWORD_CACHE: str | None = None
 
 
@@ -56,15 +55,3 @@ def logout_user() -> None:
     session.pop("user_name", None)
     session.pop("user_role", None)
     session.pop("is_admin", None)
-
-
-def register_user_password(user_id: int, password: str) -> None:
-    USER_PASSWORDS[user_id] = password
-
-
-def verify_user_password(user_id: int, password: str) -> bool:
-    stored = USER_PASSWORDS.get(user_id)
-    if stored is None:
-        return False
-    return hmac.compare_digest(stored, password)
-

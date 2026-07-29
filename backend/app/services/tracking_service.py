@@ -238,3 +238,32 @@ class TrackingService:
         if row is None:
             raise BusinessError(404, "Proof of delivery not found", "POD_NOT_FOUND")
         return _validated(ProofOfDelivery, row, "validating proof of delivery")
+
+
+def get_tracking_by_order(
+    client: SupabaseClientProtocol, order_id: int
+) -> dict[str, Any] | None:
+    shipment_row = _select_one(client, "shipments", "order_id", order_id)
+    if shipment_row is None:
+        return None
+
+    tracking_row = _select_one(client, "trackings", "shipment_id", shipment_row["shipment_id"])
+    pod_row = _select_one(client, "proof_of_deliveries", "shipment_id", shipment_row["shipment_id"])
+
+    points: list[dict[str, Any]] = []
+    if tracking_row is not None:
+        response = _database_operation(
+            "reading tracking points",
+            lambda: client.table("tracking_points")
+            .select("*")
+            .eq("tracking_id", tracking_row["tracking_id"])
+            .order("timestamp", desc=False)
+            .execute(),
+        )
+        points = _database_operation("decoding tracking points", lambda: _rows(response))
+
+    return {
+        "shipment": shipment_row,
+        "tracking": {**tracking_row, "points": points} if tracking_row else None,
+        "pod": pod_row,
+    }

@@ -1,6 +1,4 @@
-from typing import Any
-
-from flask import Blueprint, current_app, redirect, render_template, request, session, url_for
+from flask import Blueprint, redirect, render_template, request, url_for
 
 from frontend.api_client import ApiClient
 from frontend.security import get_current_user, is_authenticated
@@ -16,17 +14,8 @@ def require_auth():
 
 
 def _api() -> ApiClient:
+    from flask import current_app
     return current_app.extensions["api_client"]
-
-
-def _find_customer_email(customer_id: int) -> str:
-    for c in current_app.config.get("SEEDED_CUSTOMERS", ()):
-        if c.get("customer_id") == customer_id:
-            return c.get("email", "")
-    for c in session.get("created_customers", []):
-        if isinstance(c, dict) and c.get("customer_id") == customer_id:
-            return c.get("email", "")
-    return ""
 
 
 @customer_bp.get("/")
@@ -36,8 +25,6 @@ def index():
         return redirect(url_for("auth.login"))
 
     customer_id = user["user_id"]
-    email = _find_customer_email(customer_id)
-
     api = _api()
     customer = None
     api_error = None
@@ -54,6 +41,8 @@ def index():
         orders_list = orders_result.data.get("orders", [])
         if isinstance(orders_list, list):
             orders = orders_list[:10]
+
+    email = customer.get("email", "") if customer else ""
 
     return render_template(
         "customer/account.html",

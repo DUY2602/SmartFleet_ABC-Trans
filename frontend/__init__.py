@@ -7,11 +7,7 @@ from frontend.api_client import ApiClient
 from frontend.config import DEVELOPMENT_SECRET_KEY, Config
 from frontend.filters import format_datetime, format_number, status_label
 from frontend.routes import main_bp
-from frontend.security import (
-    get_csrf_token,
-    is_authenticated,
-    register_user_password,
-)
+from frontend.security import get_csrf_token, is_authenticated
 
 
 def _jinja_current_user() -> dict | None:
@@ -44,14 +40,6 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         timeout=app.config["API_TIMEOUT_SECONDS"],
     )
     app.extensions["api_client"] = api_client
-
-    seeded_customer_pw = app.config["SEEDED_CUSTOMER_PASSWORD"]
-    for c in app.config.get("SEEDED_CUSTOMERS", ()):
-        register_user_password(c["customer_id"], seeded_customer_pw)
-
-    seeded_admin_pw = app.config.get("ADMIN_PASSWORD", "admin")
-    for a in app.config.get("SEEDED_ADMINS", ()):
-        register_user_password(a["user_id"], seeded_admin_pw)
 
     from frontend.auth.routes import auth_bp
     from frontend.customer.routes import customer_bp

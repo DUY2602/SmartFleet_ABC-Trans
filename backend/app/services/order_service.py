@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
@@ -9,6 +10,8 @@ from backend.app.core.enums import AssessmentOutcome, OrderStatus, VehicleStatus
 from backend.app.core.exceptions import BusinessError
 from backend.app.models.order import Branch, Customer, Order, OrderAssessment
 from backend.app.schemas.order_schema import CustomerCreateRequest, OrderCreateRequest
+
+_PASSWORD_SALT = "abc-trans-smartfm"
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
@@ -75,10 +78,14 @@ def _select_one(
 
 
 def get_customer(client: SupabaseClientProtocol, customer_id: int) -> Customer:
-    row = _select_one(client, "customers", "customer_id", customer_id)
+    row = _select_one(client, "profiles", "customer_id", customer_id)
     if row is None:
         raise BusinessError(404, "Customer not found", "CUSTOMER_NOT_FOUND")
     return _validated(Customer, row, "validating customer")
+
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256((_PASSWORD_SALT + password).encode()).hexdigest()
 
 
 def create_customer(
@@ -86,12 +93,15 @@ def create_customer(
 ) -> Customer:
     payload = {
         "name": request.name,
+        "email": request.email,
+        "password_hash": hash_password(request.password),
+        "role": "customer",
         "account_class": request.account_class.value,
         "credit_limit": request.credit_limit,
     }
     response = _database_operation(
         "creating customer",
-        lambda: client.table("customers").insert(payload).execute(),
+        lambda: client.table("profiles").insert(payload).execute(),
     )
     rows = _database_operation("decoding created customer", lambda: _rows(response))
     if not rows:
@@ -109,8 +119,18 @@ def list_branches(client: SupabaseClientProtocol) -> list[Branch]:
     return sorted(branches, key=lambda branch: branch.branch_id)
 
 
+def list_customers(client: SupabaseClientProtocol) -> list[Customer]:
+    response = _database_operation(
+        "listing customers",
+        lambda: client.table("profiles")
+        .select("*").eq("role", "customer").order("customer_id").execute(),
+    )
+    rows = _database_operation("decoding customers", lambda: _rows(response))
+    return [_validated(Customer, row, "validating customer") for row in rows]
+
+
 def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) -> Order:
-    if _select_one(client, "customers", "customer_id", request.customer_id) is None:
+    if _select_one(client, "profiles", "customer_id", request.customer_id) is None:
         raise BusinessError(404, "Customer not found", "CUSTOMER_NOT_FOUND")
     if _select_one(client, "branches", "branch_id", request.origin_branch_id) is None:
         raise BusinessError(404, "Branch not found", "BRANCH_NOT_FOUND")
