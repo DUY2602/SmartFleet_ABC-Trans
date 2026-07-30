@@ -66,7 +66,7 @@ def test_valid_order_creation_persists_normalized_fields(
     assert response.status_code == 201
     body = response.json()
     assert body["message"] == "Order created successfully"
-    assert body["data"]["status"] == "PENDING_APPROVAL"
+    assert body["data"]["status"] == "APPROVED_PENDING_PAYMENT"
     assert body["data"]["pickup_location_extracted"] == "District 1, Ho Chi Minh City"
     assert body["data"]["search_criteria_snapshot"] == {
         "pickup_location": "District 1, Ho Chi Minh City",
@@ -76,7 +76,7 @@ def test_valid_order_creation_persists_normalized_fields(
         "service_type": "EXPRESS",
         "goods_type": None,
     }
-    assert fake_supabase.tables["orders"][0]["status"] == "PENDING_APPROVAL"
+    assert fake_supabase.tables["orders"][0]["status"] == "APPROVED_PENDING_PAYMENT"
 
 
 @pytest.mark.parametrize(

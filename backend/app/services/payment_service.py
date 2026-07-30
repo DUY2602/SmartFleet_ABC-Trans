@@ -107,7 +107,7 @@ class CODStrategy(PaymentStrategy):
         payment_row: dict[str, Any],
         order_id: int,
     ) -> None:
-        if PaymentStatus(payment_row["status"]) == PaymentStatus.PAID:
+        if PaymentStatus(payment_row["status"]) != PaymentStatus.FAILED:
             _database_operation(
                 "confirming order for dispatch after cod payment",
                 lambda: client.table("orders")
@@ -200,7 +200,7 @@ class PaymentService:
         payload = {
             "order_id": request.order_id,
             "method_id": request.method_id,
-            "amount": request.amount,
+            "amount": str(request.amount),
             "status": request.status.value,
             "attempt_count": attempt_count,
         }

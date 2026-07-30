@@ -26,7 +26,7 @@ def order_request(service_type: str | None = "STANDARD", volume: float = 8) -> O
 def test_create_order_stores_normalized_snapshot(fake_supabase: FakeSupabase) -> None:
     order = create_order(fake_supabase, order_request(service_type="express"))
 
-    assert order.status == OrderStatus.PENDING_APPROVAL
+    assert order.status == OrderStatus.APPROVED_PENDING_PAYMENT
     assert order.search_criteria_snapshot["pickup_location"] == "District 1"
     assert order.search_criteria_snapshot["dropoff_location"] == "Thu Duc"
     assert order.search_criteria_snapshot["service_type"] == "EXPRESS"
@@ -35,6 +35,7 @@ def test_create_order_stores_normalized_snapshot(fake_supabase: FakeSupabase) ->
 
 def test_missing_service_type_requires_clarification(fake_supabase: FakeSupabase) -> None:
     order = create_order(fake_supabase, order_request(service_type=None))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, resulting_status = assess_order(fake_supabase, order.order_id)
 
@@ -44,12 +45,20 @@ def test_missing_service_type_requires_clarification(fake_supabase: FakeSupabase
     assert fake_supabase.find("orders", "order_id", order.order_id)["status"] == resulting_status
 
 
+def _update_order_status(fake_supabase: FakeSupabase, order_id: int, status: str) -> None:
+    for row in fake_supabase.tables["orders"]:
+        if row["order_id"] == order_id:
+            row["status"] = status
+            return
+
+
 @pytest.mark.parametrize("capacity", [9, 8])
 def test_sufficient_or_equal_capacity_approves(
     fake_supabase: FakeSupabase, capacity: float
 ) -> None:
     fake_supabase.tables["vehicles"] = [fake_supabase.vehicle(1, 1, capacity, "AVAILABLE")]
     order = create_order(fake_supabase, order_request(volume=8))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, resulting_status = assess_order(fake_supabase, order.order_id)
 
@@ -60,6 +69,7 @@ def test_sufficient_or_equal_capacity_approves(
 
 def test_requested_volume_above_capacity_is_rejected(fake_supabase: FakeSupabase) -> None:
     order = create_order(fake_supabase, order_request(volume=31))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, resulting_status = assess_order(fake_supabase, order.order_id)
 
@@ -71,6 +81,7 @@ def test_requested_volume_above_capacity_is_rejected(fake_supabase: FakeSupabase
 def test_no_available_vehicles_is_rejected(fake_supabase: FakeSupabase) -> None:
     fake_supabase.tables["vehicles"] = []
     order = create_order(fake_supabase, order_request(volume=1))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, resulting_status = assess_order(fake_supabase, order.order_id)
 
@@ -81,6 +92,7 @@ def test_no_available_vehicles_is_rejected(fake_supabase: FakeSupabase) -> None:
 def test_vehicles_at_other_branches_are_ignored(fake_supabase: FakeSupabase) -> None:
     fake_supabase.tables["vehicles"] = [fake_supabase.vehicle(1, 2, 100, "AVAILABLE")]
     order = create_order(fake_supabase, order_request(volume=1))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, _ = assess_order(fake_supabase, order.order_id)
 
@@ -94,6 +106,7 @@ def test_unavailable_vehicle_capacity_is_ignored(fake_supabase: FakeSupabase) ->
         fake_supabase.vehicle(3, 1, 100, "MAINTENANCE"),
     ]
     order = create_order(fake_supabase, order_request(volume=2))
+    _update_order_status(fake_supabase, order.order_id, OrderStatus.PENDING_APPROVAL)
 
     assessment, _ = assess_order(fake_supabase, order.order_id)
 

@@ -72,4 +72,15 @@ def login(
             "role": profile["role"],
         }
 
+    driver = _select_one(client, "drivers", "email", email_lower)
+    if driver is not None:
+        if driver.get("password_hash") != _hash_password(password):
+            raise BusinessError(401, "Incorrect password", "INVALID_CREDENTIALS")
+        return {
+            "user_id": driver["driver_id"],
+            "name": driver["full_name"],
+            "role": "driver",
+            "driver_id": driver["driver_id"],
+        }
+
     raise BusinessError(404, "Account not found", "ACCOUNT_NOT_FOUND")

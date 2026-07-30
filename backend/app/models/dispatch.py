@@ -18,6 +18,8 @@ class Vehicle(BaseModel):
 class Driver(BaseModel):
     driver_id: int
     full_name: str
+    email: str | None = None
+    phone: str | None = None
     license_class: str
     status: DriverStatus
     branch_id: int

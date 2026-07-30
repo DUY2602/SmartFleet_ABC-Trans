@@ -139,9 +139,17 @@ def list_orders(
     status_filter: Annotated[OrderStatus | None, Query(alias="status")] = None,
 ) -> ApiResponse[OrderListData]:
     orders = order_service.list_orders(client, customer_id, status_filter)
-    data = OrderListData(
-        orders=[OrderResponse.model_validate(order.model_dump()) for order in orders]
-    )
+    order_responses: list[OrderResponse] = []
+    for order in orders:
+        resp = OrderResponse.model_validate(order.model_dump())
+        try:
+            dispatch = get_dispatch_by_order(client, order.order_id)
+            if dispatch and dispatch.get("driver"):
+                resp.assigned_driver_name = dispatch["driver"].get("full_name")
+        except Exception:
+            pass
+        order_responses.append(resp)
+    data = OrderListData(orders=order_responses)
     return success_response(data, "Orders retrieved successfully")
 
 
@@ -225,20 +233,20 @@ def get_order_payment(
     method = receipt = payment = None
     try:
         method = PaymentService.get_payment_method(client, order_id)
-        method = PaymentMethodResponse.model_validate(method.model_dump())
+        method = method.model_dump()
     except Exception:
         pass
 
     try:
         payment = PaymentService.get_payment(client, order_id)
-        payment = PaymentResponse.model_validate(payment.model_dump())
+        payment = payment.model_dump()
     except Exception:
         pass
 
     if payment is not None:
         try:
-            receipt = PaymentService.get_receipt(client, payment.payment_id)
-            receipt = ReceiptResponse.model_validate(receipt.model_dump())
+            receipt = PaymentService.get_receipt(client, payment["payment_id"])
+            receipt = receipt.model_dump()
         except Exception:
             pass
 

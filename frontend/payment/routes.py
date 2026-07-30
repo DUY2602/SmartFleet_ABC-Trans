@@ -155,12 +155,20 @@ def process_payment(order_id: int):
         else None
     )
 
+    assessment_result = api.get(f"/api/v1/orders/{order_id}/assessment")
+    assessed_amount = None
+    if assessment_result.success and isinstance(assessment_result.data, dict):
+        price = assessment_result.data.get("estimated_price")
+        if price is not None:
+            assessed_amount = float(price)
+
     if request.method == "GET":
         return render_template(
             "payment/process_payment.html",
             order=order_result.data,
             method=method,
             payment=existing,
+            assessed_amount=assessed_amount,
             api_error=None,
         )
 
@@ -183,6 +191,7 @@ def process_payment(order_id: int):
                 order=order_result.data,
                 method=method,
                 payment=None,
+                assessed_amount=assessed_amount,
                 api_error=ApiResult(
                     False, 422, None,
                     "Enter a valid payment amount.",
@@ -208,6 +217,7 @@ def process_payment(order_id: int):
                 order=order_result.data,
                 method=method,
                 payment=None,
+                assessed_amount=assessed_amount,
                 api_error=result,
                 api_error_message=_safe_error_message(result),
                 form_values=values,
@@ -229,12 +239,9 @@ def view_receipt(order_id: int):
         else None
     )
 
-    payment_result = api.get(f"/api/v1/payments/{order_id}")
-    payment = (
-        payment_result.data
-        if payment_result.success and isinstance(payment_result.data, dict)
-        else None
-    )
+    payment_result = api.get(f"/api/v1/orders/{order_id}/payment")
+    payment_data = payment_result.data if isinstance(payment_result.data, dict) and payment_result.success else None
+    payment = payment_data.get("payment") if payment_data else None
     if payment is None:
         flash("No payment found for this order.", "warning")
         return redirect(url_for("payments.setup_payment", order_id=order_id))
@@ -311,3 +318,31 @@ def view_receipt(order_id: int):
 
     flash("Receipt issued successfully.", "success")
     return redirect(url_for("payments.view_receipt", order_id=order_id))
+
+
+@payment_bp.route("/<int:order_id>/confirm-cod", methods=["POST"])
+def confirm_cod(order_id: int):
+    if not csrf_is_valid():
+        return render_template("error.html", message="The form expired. Please try again."), 400
+    api = _api()
+    payment_info = api.get(f"/api/v1/orders/{order_id}/payment")
+    if not payment_info.success or not isinstance(payment_info.data, dict):
+        flash("No payment found for this order.", "warning")
+        return redirect(url_for("orders.view_order", order_id=order_id))
+    payment_data = payment_info.data.get("payment")
+    if not payment_data or not isinstance(payment_data, dict):
+        flash("No payment recorded yet.", "warning")
+        return redirect(url_for("orders.view_order", order_id=order_id))
+    payment_id = payment_data.get("payment_id")
+    if not payment_id:
+        flash("No payment recorded yet.", "warning")
+        return redirect(url_for("orders.view_order", order_id=order_id))
+    result = api.patch(
+        f"/api/v1/payments/{payment_id}/status",
+        json={"status": "PAID"},
+    )
+    if not result.success:
+        flash("Failed to confirm COD payment.", "error")
+        return redirect(url_for("orders.view_order", order_id=order_id))
+    flash("COD payment confirmed. Order is now confirmed for dispatch.", "success")
+    return redirect(url_for("orders.view_order", order_id=order_id))

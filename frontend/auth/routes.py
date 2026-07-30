@@ -61,8 +61,9 @@ def login():
         user_id = result.data.get("user_id")
         name = result.data.get("name", "")
         role = result.data.get("role", "customer")
+        driver_id = result.data.get("driver_id")
 
-        login_user(user_id, name, role)
+        login_user(user_id, name, role, driver_id=driver_id)
         flash(f"Welcome back, {name}.", "success")
         return redirect(url_for("dashboard.index"))
 

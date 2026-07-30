@@ -131,6 +131,7 @@ class OrderResponse(BaseModel):
     status: OrderStatus
     search_criteria_snapshot: dict[str, Any]
     pickup_location_extracted: str | None
+    assigned_driver_name: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -144,6 +145,7 @@ class AssessmentResponse(BaseModel):
     order_id: int
     outcome: AssessmentOutcome
     reason: str | None
+    estimated_price: Decimal | None = None
     order_status_after: OrderStatus
     created_at: AwareDatetime
 
@@ -153,6 +155,7 @@ class AssessmentReadResponse(BaseModel):
     order_id: int
     outcome: AssessmentOutcome
     reason: str | None
+    estimated_price: Decimal | None = None
     created_at: AwareDatetime
 
 

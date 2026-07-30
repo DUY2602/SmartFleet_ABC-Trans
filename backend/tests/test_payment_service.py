@@ -86,7 +86,7 @@ class TestCreatePaymentGateway:
 
 
 class TestCreatePaymentCOD:
-    def test_cod_never_confirms_order(self, fake_supabase):
+    def test_cod_confirms_order_on_creation(self, fake_supabase):
         fake_supabase.add_order(order_id=20, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
         method = PaymentService.create_payment_method(
             fake_supabase, _payment_method_req(order_id=20, method_type=MethodType.COD)
@@ -96,7 +96,7 @@ class TestCreatePaymentCOD:
         PaymentService.create_payment(fake_supabase, request)
 
         order_row = next(r for r in fake_supabase.tables["orders"] if r["order_id"] == 20)
-        assert order_row["status"] == OrderStatus.APPROVED_PENDING_PAYMENT.value
+        assert order_row["status"] == OrderStatus.CONFIRMED_FOR_DISPATCH.value
 
     def test_cod_verify_updates_status_and_confirms_order(self, fake_supabase):
         fake_supabase.add_order(order_id=21, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
@@ -194,7 +194,7 @@ class TestCreatePaymentValidation:
     def test_raises_409_when_payment_already_exists(self, fake_supabase):
         fake_supabase.add_order(order_id=53, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
         method = PaymentService.create_payment_method(
-            fake_supabase, _payment_method_req(order_id=53, method_type=MethodType.COD)
+            fake_supabase, _payment_method_req(order_id=53, method_type=MethodType.GATEWAY)
         )
         request = _payment_req(order_id=53, method_id=method.method_id, status=PaymentStatus.PENDING)
         PaymentService.create_payment(fake_supabase, request)

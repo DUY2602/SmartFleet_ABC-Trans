@@ -231,6 +231,39 @@ class DispatchService:
         return assignment, shipment
 
 
+def get_assignments_by_driver(
+    client: SupabaseClientProtocol, driver_id: int
+) -> list[dict[str, Any]]:
+    response = _database_operation(
+        "listing dispatch assignments for driver",
+        lambda: client.table("dispatch_assignments")
+        .select("*")
+        .eq("driver_id", driver_id)
+        .execute(),
+    )
+    rows = _database_operation("decoding dispatch assignments", lambda: _rows(response))
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        order_row = _select_one(client, "orders", "order_id", row.get("order_id"))
+        if order_row is None:
+            continue
+        payment_row = _select_one(client, "payments", "order_id", row.get("order_id"))
+        payment_method_row = None
+        if payment_row:
+            payment_method_row = _select_one(
+                client, "payment_methods", "method_id", payment_row.get("method_id")
+            )
+        result: dict[str, Any] = {
+            "assignment": row,
+            "order": order_row,
+            "payment": payment_row,
+        }
+        if payment_method_row:
+            result["payment_method"] = payment_method_row
+        results.append(result)
+    return results
+
+
 def get_dispatch_by_order(
     client: SupabaseClientProtocol, order_id: int
 ) -> dict[str, Any] | None:

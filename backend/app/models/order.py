@@ -30,7 +30,7 @@ class Order(BaseModel):
     origin_branch_id: int
     status: OrderStatus
     search_criteria_snapshot: dict[str, Any]
-    pickup_location_extracted: str | None
+    pickup_location_extracted: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -40,6 +40,7 @@ class OrderAssessment(BaseModel):
     order_id: int
     outcome: AssessmentOutcome
     reason: str | None
+    estimated_price: Decimal | None
     created_at: AwareDatetime
 
 

@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Order #{{ order.order_id if order else 'unavailable' }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Shipping</p>
+      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Order #{{ order.order_id if order else 'unavailable' }}</h1>
+    </div>
+    <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">My orders</a>
+  </div>
+
+  {% if api_error %}
+    <div class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
+      <strong class="block">Result unavailable</strong>
+      <p class="mt-1">{{ api_error_message }}</p>
+      <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+    </div>
+  {% endif %}
+
+  {% if order %}
+    {# === ORDER SUMMARY === #}
+    <section class="mt-6 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
+      <h2 class="font-display text-xl font-bold text-ink-950">Order details</h2>
+      <dl class="mt-5 grid gap-4 sm:grid-cols-2">
+        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Status</dt><dd class="mt-2">{{ status_badge(order.status) }}</dd></div>
+        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Pickup</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.pickup_location }}</dd></div>
+        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Drop-off</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.dropoff_location }}</dd></div>
+        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Weight</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.weight_kg|format_number }} kg</dd></div>
+        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Volume</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.volume_m3|format_number }} m3</dd></div>
+        <div class="rounded-2xl bg-ink-100 p-4 sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Service</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.service_type or 'Standard' }}</dd></div>
+      </dl>
+    </section>
+
+    {# === ASSESSMENT RESULT === #}
+    {% if missing_assessment %}
+      <section class="mt-6 rounded-[2rem] border border-amber-200 bg-amber-50 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-amber-700">Awaiting review</p>
+        <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">Your order is being reviewed</h2>
+        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Our operations team will assess your delivery request shortly. You'll be notified once it's approved or if we need more information.</p>
+      </section>
+    {% elif assessment %}
+      {% if assessment.outcome == 'REJECTED' %}
+        <section class="mt-6 rounded-[2rem] border border-rose-200 bg-rose-50 p-8 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-rose-700">Rejected</p>
+          <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">Order could not be accepted</h2>
+          <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">{{ assessment.reason or 'No reason provided' }}</p>
+          <a class="mt-6 inline-flex items-center justify-center rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.new_order') }}">Create a new request</a>
+        </section>
+      {% elif assessment.outcome == 'CLARIFICATION' %}
+        <section class="mt-6 rounded-[2rem] border border-amber-200 bg-amber-50 p-8 shadow-sm">
+          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-amber-700">More info needed</p>
+          <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">Additional information required</h2>
+          <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">{{ assessment.reason or 'Please provide more details about your shipment.' }}</p>
+          <p class="mt-2 text-sm leading-7 text-ink-600">This order cannot be edited. Please create a new corrected request.</p>
+          <a class="mt-6 inline-flex items-center justify-center rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.new_order') }}">Create a corrected request</a>
+        </section>
+      {% endif %}
+    {% endif %}
+
+    {# === PAYMENT SECTION (approved only) === #}
+    {% if assessment and assessment.outcome == 'APPROVED' %}
+      {% if payment and payment.payment %}
+      <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
+        <h2 class="font-display text-xl font-bold text-ink-950">Payment</h2>
+        <div class="mt-4 flex flex-wrap gap-4">
+          {% if payment.method %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Method</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ payment.method.method_type }}</p>
+            </div>
+          {% endif %}
+          {% if payment.payment %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Status</span>
+              <p class="mt-1">{{ status_badge(payment.payment.status) }}</p>
+            </div>
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Amount</span>
+              <p class="mt-1 font-semibold text-ink-950">${{ payment.payment.amount }}</p>
+            </div>
+          {% endif %}
+          {% if payment.receipt %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Receipt</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ payment.receipt.receipt_reference }}</p>
+            </div>
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Issued</span>
+              <p class="mt-1 font-semibold text-ink-950"><time datetime="{{ payment.receipt.issued_timestamp }}">{{ payment.receipt.issued_timestamp|format_datetime }}</time></p>
+            </div>
+          {% endif %}
+        </div>
+        {% if payment.payment and payment.payment.status == 'PAID' %}
+          <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
+        {% elif payment.payment and payment.payment.status == 'PENDING' %}
+          <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Complete payment</a>
+        {% endif %}
+      </section>
+      {% elif payment and payment.method %}
+      <section class="mt-6 rounded-[2rem] border border-emerald-200 bg-emerald-50 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">Payment method set</p>
+        <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">{{ payment.method.method_type }}</h2>
+        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Method configured &mdash; proceed to complete payment.</p>
+        {% if assessment.estimated_price is not none %}
+          <div class="mt-4 rounded-2xl bg-white/60 px-5 py-4 inline-block">
+            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Estimated price</span>
+            <p class="mt-1 font-display text-2xl font-bold text-ink-950">${{ assessment.estimated_price|float|round(2) }}</p>
+          </div>
+        {% endif %}
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a class="inline-flex items-center justify-center rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Continue to payment</a>
+        </div>
+      </section>
+      {% else %}
+      <section class="mt-6 rounded-[2rem] border border-emerald-200 bg-emerald-50 p-8 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">Approved &mdash; Payment required</p>
+        <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">Your order is approved</h2>
+        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Complete payment to proceed with dispatch.</p>
+        {% if assessment.estimated_price is not none %}
+          <div class="mt-4 rounded-2xl bg-white/60 px-5 py-4 inline-block">
+            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Estimated price</span>
+            <p class="mt-1 font-display text-2xl font-bold text-ink-950">${{ assessment.estimated_price|float|round(2) }}</p>
+          </div>
+        {% endif %}
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a class="inline-flex items-center justify-center rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay online</a>
+          <a class="inline-flex items-center justify-center rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Cash on delivery</a>
+        </div>
+      </section>
+      {% endif %}
+
+    {# === DISPATCH & TRACKING SECTION (customer: simplified) === #}
+    {% if dispatch and dispatch.assignment %}
+      <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
+        <h2 class="font-display text-xl font-bold text-ink-950">Delivery assignment</h2>
+        <div class="mt-4 flex flex-wrap gap-4">
+          {% if dispatch.vehicle %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Vehicle</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ dispatch.vehicle.plate_number }}</p>
+              <p class="text-xs text-ink-500">{{ dispatch.vehicle.capacity_volume }} m&sup3; capacity</p>
+            </div>
+          {% endif %}
+          {% if dispatch.driver %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Driver</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ dispatch.driver.full_name }}</p>
+            </div>
+          {% endif %}
+          {% if dispatch.shipment and dispatch.shipment.estimated_eta %}
+            <div class="rounded-2xl bg-ink-100 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Estimated ETA</span>
+              <p class="mt-1 font-semibold text-ink-950"><time datetime="{{ dispatch.shipment.estimated_eta }}">{{ dispatch.shipment.estimated_eta|format_datetime }}</time></p>
+            </div>
+          {% endif %}
+        </div>
+        {% if tracking and tracking.shipment %}
+          <div class="mt-6 pt-4 border-t border-ink-200/60">
+            {% if tracking.tracking %}
+              <div class="rounded-2xl bg-ink-100 px-5 py-3 inline-block">
+                <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Tracking status</span>
+                <p class="mt-1 font-semibold text-ink-950">{{ tracking.tracking.stream_status }}</p>
+              </div>
+            {% endif %}
+            <div class="mt-4">
+              <a class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">View tracking details</a>
+            </div>
+          </div>
+        {% endif %}
+        {% if tracking and tracking.pod %}
+          <div class="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            <h3 class="font-semibold text-emerald-900">Delivered</h3>
+            <p class="mt-1 text-sm text-emerald-700">Recipient: {{ tracking.pod.recipient_signature }}</p>
+            <p class="text-sm text-emerald-700"><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></p>
+          </div>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

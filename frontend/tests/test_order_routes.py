@@ -43,6 +43,7 @@ def assessment_data(outcome: str, reason: str | None = None) -> dict[str, Any]:
         "order_id": 1,
         "outcome": outcome,
         "reason": reason,
+        "estimated_price": None,
         "created_at": "2026-07-22T08:01:00+00:00",
     }
 

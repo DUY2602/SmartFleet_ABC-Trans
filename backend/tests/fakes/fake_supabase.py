@@ -178,6 +178,9 @@ class FakeSupabase:
             row.setdefault("created_at", now)
         if table_name in {"profiles", "branches", "orders", "vehicles", "drivers", "payment_methods", "payments", "shipments", "trackings"}:
             row.setdefault("updated_at", now)
+        if table_name == "orders":
+            snapshot = row.get("search_criteria_snapshot") or {}
+            row.setdefault("pickup_location_extracted", snapshot.get("pickup_location"))
         if table_name == "dispatch_assignments":
             row.setdefault("assignment_timestamp", now)
         self.tables[table_name].append(row)
@@ -234,11 +237,17 @@ class FakeSupabase:
         }
 
     def driver(
-        self, driver_id: int, full_name: str, license_class: str, status: str, branch_id: int
+        self, driver_id: int, full_name: str, license_class: str, status: str, branch_id: int,
+        email: str | None = None, phone: str | None = None, password: str = "password",
     ) -> dict[str, Any]:
+        import hashlib
+        password_hash = hashlib.sha256(("abc-trans-smartfm" + password).encode()).hexdigest()
         return {
             "driver_id": driver_id,
             "full_name": full_name,
+            "email": email or f"driver{driver_id}@smartfleet.vn",
+            "phone": phone,
+            "password_hash": password_hash,
             "license_class": license_class,
             "status": status,
             "branch_id": branch_id,
@@ -367,6 +376,7 @@ class FakeSupabase:
             {
                 "outcome": params["p_outcome"],
                 "reason": params["p_reason"],
+                "estimated_price": params.get("p_estimated_price"),
                 "created_at": created_at,
             }
         )
@@ -379,6 +389,7 @@ class FakeSupabase:
             "assessment_id": assessment["assessment_id"],
             "assessment_outcome": assessment["outcome"],
             "assessment_reason": assessment["reason"],
+            "assessment_estimated_price": assessment.get("estimated_price"),
             "assessment_created_at": assessment["created_at"],
         }
 

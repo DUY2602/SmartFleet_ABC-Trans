@@ -24,11 +24,25 @@ def index():
         return redirect(url_for("auth.login"))
 
     api = _api()
-    result = api.get("/api/v1/orders")
+    role = user.get("role")
+
+    if role == "driver":
+        driver_id = user.get("driver_id")
+        assignments = []
+        if driver_id:
+            result = api.get(f"/api/v1/dispatches/driver/{driver_id}/assignments")
+            if result.success and isinstance(result.data, list):
+                assignments = result.data
+        return render_template("dashboard.html", user=user, assignments=assignments, orders=[])
+
+    params = {}
+    if role != "admin":
+        params["customer_id"] = user["user_id"]
+    result = api.get("/api/v1/orders", params=params)
     orders = []
     if result.success and isinstance(result.data, dict):
         orders_list = result.data.get("orders", [])
         if isinstance(orders_list, list):
             orders = orders_list[:5]
 
-    return render_template("dashboard.html", user=user, orders=orders)
+    return render_template("dashboard.html", user=user, orders=orders, assignments=[])

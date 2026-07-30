@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
-{% block title %}Order #{{ order.order_id if order else 'unavailable' }}{% endblock %}
+{% block title %}Order #{{ order.order_id if order else 'unavailable' }} &mdash; Admin{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -9,7 +9,15 @@
       <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Order detail</p>
       <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Order #{{ order.order_id if order else 'unavailable' }}</h1>
     </div>
-    <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Recent orders</a>
+    <div class="flex flex-wrap gap-2">
+      {% if order and order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
+        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline js-protected-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Assess order</button>
+        </form>
+      {% endif %}
+      <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">All orders</a>
+    </div>
   </div>
 
   {% if api_error %}
@@ -63,6 +71,12 @@
             <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Outcome</span>
             <p class="mt-1 font-semibold text-ink-950">{{ status_badge(assessment.outcome) }}</p>
           </div>
+          {% if assessment.get('estimated_price') is not none %}
+            <div class="rounded-2xl bg-white/60 px-5 py-3">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Est. price</span>
+              <p class="mt-1 font-display text-xl font-bold text-ink-950">${{ assessment.estimated_price|float|round(2) }}</p>
+            </div>
+          {% endif %}
           <div class="rounded-2xl bg-white/60 px-5 py-3">
             <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Reason</span>
             <p class="mt-1 font-semibold text-ink-950">{{ assessment.reason or 'No exception noted' }}</p>
@@ -75,7 +89,7 @@
       </section>
     {% endif %}
 
-    {# === PAYMENT SECTION === #}
+    {# === PAYMENT SECTION (admin: read-only) === #}
     {% if payment and (payment.method or payment.payment) %}
       <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
         <h2 class="font-display text-xl font-bold text-ink-950">Payment</h2>
@@ -113,10 +127,10 @@
       </section>
     {% endif %}
 
-    {# === DISPATCH SECTION === #}
-    {% if dispatch and dispatch.assignment %}
-      <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-ink-950">Dispatch assignment</h2>
+    {# === DISPATCH SECTION (admin-only) === #}
+    <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
+      <h2 class="font-display text-xl font-bold text-ink-950">Dispatch assignment</h2>
+      {% if dispatch and dispatch.assignment %}
         <div class="mt-4 flex flex-wrap gap-4">
           {% if dispatch.vehicle %}
             <div class="rounded-2xl bg-ink-100 px-5 py-3">
@@ -152,8 +166,13 @@
             </div>
           {% endif %}
         </div>
-      </section>
-    {% endif %}
+      {% else %}
+        <p class="mt-3 text-sm text-ink-500">No assignment yet.</p>
+      {% endif %}
+      {% if order.status == 'CONFIRMED_FOR_DISPATCH' %}
+        <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a>
+      {% endif %}
+    </section>
 
     {# === TRACKING SECTION === #}
     {% if tracking and tracking.shipment %}
@@ -205,6 +224,12 @@
                 <p class="font-semibold text-emerald-900"><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></p>
               </div>
             </div>
+          </div>
+        {% endif %}
+
+        {% if order.status in ['DISPATCHED', 'COMPLETED'] %}
+          <div class="mt-4 flex flex-wrap gap-3">
+            <a class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
           </div>
         {% endif %}
       </section>

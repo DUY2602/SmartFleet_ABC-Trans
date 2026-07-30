@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Delivery request submitted{% endblock %}
+
+{% block content %}
+  <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+    {% if api_error %}
+      <div class="mb-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
+        <strong class="block">Something went wrong</strong>
+        <p class="mt-1">{{ api_error_message }}</p>
+      </div>
+    {% endif %}
+
+    {% if order %}
+      <section class="overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-sm">
+        <div class="bg-gradient-to-br from-emerald-700 via-emerald-600 to-emerald-500 p-8 text-white sm:p-10">
+          <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-white/20">
+            <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+          <h1 class="mt-6 text-center font-display text-3xl font-bold tracking-tight">Delivery request submitted!</h1>
+          <p class="mt-3 text-center text-sm leading-6 text-emerald-100">Order <strong>#{{ order.order_id }}</strong> has been created and is pending review.</p>
+        </div>
+        <div class="p-6 sm:p-8">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="rounded-2xl bg-ink-100 p-4">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Pickup</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ order.search_criteria_snapshot.pickup_location }}</p>
+            </div>
+            <div class="rounded-2xl bg-ink-100 p-4">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Drop-off</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ order.search_criteria_snapshot.dropoff_location }}</p>
+            </div>
+            <div class="rounded-2xl bg-ink-100 p-4">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Status</span>
+              <p class="mt-1">{{ status_badge(order.status) }}</p>
+            </div>
+            <div class="rounded-2xl bg-ink-100 p-4">
+              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Service</span>
+              <p class="mt-1 font-semibold text-ink-950">{{ order.search_criteria_snapshot.service_type or 'Standard' }}</p>
+            </div>
+          </div>
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+            <a class="inline-flex items-center justify-center rounded-full bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View order status</a>
+            <a class="inline-flex items-center justify-center rounded-full border border-brand-200 bg-white px-6 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">My orders</a>
+          </div>
+        </div>
+      </section>
+    {% else %}
+      <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Return to my orders</a>
+    {% endif %}
+  </div>
+{% endblock %}

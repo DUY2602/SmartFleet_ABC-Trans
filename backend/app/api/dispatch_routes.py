@@ -69,3 +69,16 @@ def list_available_drivers(
         drivers=[DriverResponse.model_validate(d.model_dump()) for d in drivers]
     )
     return success_response(data, "Available drivers retrieved successfully")
+
+
+@router.get(
+    "/dispatches/driver/{driver_id}/assignments",
+    response_model=ApiResponse[list[dict]],
+    tags=["Dispatches"],
+    summary="Get all dispatch assignments for a driver",
+)
+def get_driver_assignments(
+    driver_id: PositiveOrderId, client: SupabaseDependency
+) -> ApiResponse[list[dict]]:
+    assignments = dispatch_service.get_assignments_by_driver(client, driver_id)
+    return success_response(assignments, "Driver assignments retrieved successfully")

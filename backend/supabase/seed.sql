@@ -72,27 +72,38 @@ ON CONFLICT (vehicle_id) DO UPDATE SET
     updated_at = EXCLUDED.updated_at;
 
 INSERT INTO public.drivers (
-    driver_id, full_name, license_class, status, branch_id, created_at, updated_at
+    driver_id, full_name, email, phone, password_hash, license_class, status, branch_id, created_at, updated_at
 )
 VALUES
-    (1, 'Le Quoc Tuan', 'C', 'AVAILABLE', 1,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (2, 'Pham Van Nam', 'FC', 'AVAILABLE', 1,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (3, 'Vo Minh Khoa', 'C', 'ASSIGNED', 1,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (4, 'Hoang Duc Huy', 'C', 'AVAILABLE', 2,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (5, 'Bui Thanh Son', 'FC', 'OFF_DUTY', 2,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (6, 'Dang Anh Viet', 'C', 'AVAILABLE', 3,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (7, 'Nguyen Tien Dat', 'FC', 'ASSIGNED', 3,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
-    (8, 'Tran Quang Vinh', 'C', 'OFF_DUTY', 3,
-        '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z')
+    (1, 'Le Quoc Tuan', 'tuan.lq@smartfleet.vn', '0901000001',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'C', 'AVAILABLE', 1, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (2, 'Pham Van Nam', 'nam.pv@smartfleet.vn', '0901000002',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'FC', 'AVAILABLE', 1, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (3, 'Vo Minh Khoa', 'khoa.vm@smartfleet.vn', '0901000003',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'C', 'ASSIGNED', 1, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (4, 'Hoang Duc Huy', 'huy.hd@smartfleet.vn', '0902000001',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'C', 'AVAILABLE', 2, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (5, 'Bui Thanh Son', 'son.bt@smartfleet.vn', '0902000002',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'FC', 'OFF_DUTY', 2, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (6, 'Dang Anh Viet', 'viet.da@smartfleet.vn', '0903000001',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'C', 'AVAILABLE', 3, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (7, 'Nguyen Tien Dat', 'dat.nt@smartfleet.vn', '0903000002',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'FC', 'ASSIGNED', 3, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
+    (8, 'Tran Quang Vinh', 'vinh.tq@smartfleet.vn', '0903000003',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
+     'C', 'OFF_DUTY', 3, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z')
 ON CONFLICT (driver_id) DO UPDATE SET
     full_name = EXCLUDED.full_name,
+    email = EXCLUDED.email,
+    phone = EXCLUDED.phone,
+    password_hash = EXCLUDED.password_hash,
     license_class = EXCLUDED.license_class,
     status = EXCLUDED.status,
     branch_id = EXCLUDED.branch_id,

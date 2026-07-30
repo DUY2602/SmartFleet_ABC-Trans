@@ -18,7 +18,7 @@
           <div class="bg-brand-950 p-8 text-white sm:p-10">
             <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-200">Order created</p>
             <h1 class="mt-4 font-display text-4xl font-bold tracking-tight">Order #{{ order.order_id }} is ready for assessment</h1>
-            <p class="mt-4 max-w-xl text-sm leading-7 text-ink-200">The order has been saved once. Assessment will only run when you confirm below.</p>
+            <p class="mt-4 max-w-xl text-sm leading-7 text-ink-200">The order has been saved. Assessment will determine approval, clarification needs, or rejection.</p>
             <div class="mt-8 flex flex-wrap gap-3">
               <span class="inline-flex items-center rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white">{{ status_badge(order.status) }}</span>
               <span class="inline-flex items-center rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white">Pickup: {{ order.search_criteria_snapshot.pickup_location }}</span>
@@ -39,7 +39,7 @@
         </div>
       </section>
     {% else %}
-      <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Return to recent orders</a>
+      <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Return to orders</a>
     {% endif %}
   </div>
 {% endblock %}

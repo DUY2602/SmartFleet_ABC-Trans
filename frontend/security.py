@@ -32,7 +32,11 @@ def get_current_user() -> dict | None:
     name = session.get("user_name")
     if user_id is None or role is None:
         return None
-    return {"user_id": user_id, "role": role, "name": name}
+    user = {"user_id": user_id, "role": role, "name": name}
+    driver_id = session.get("driver_id")
+    if driver_id is not None:
+        user["driver_id"] = driver_id
+    return user
 
 
 def is_authenticated() -> bool:
@@ -43,10 +47,12 @@ def is_admin() -> bool:
     return session.get("user_role") == "admin"
 
 
-def login_user(user_id: int, name: str, role: str = "customer") -> None:
+def login_user(user_id: int, name: str, role: str = "customer", driver_id: int | None = None) -> None:
     session["user_id"] = user_id
     session["user_name"] = name
     session["user_role"] = role
+    if driver_id is not None:
+        session["driver_id"] = driver_id
     session.permanent = True
 
 
@@ -55,3 +61,4 @@ def logout_user() -> None:
     session.pop("user_name", None)
     session.pop("user_role", None)
     session.pop("is_admin", None)
+    session.pop("driver_id", None)

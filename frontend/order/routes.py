@@ -66,6 +66,21 @@ def _failure_status(result: ApiResult, *, recoverable_form: bool = False) -> int
     return 503
 
 
+def _role_templates() -> dict[str, str]:
+    user = get_current_user()
+    if user and user.get("role") == "admin":
+        return {
+            "list": "admin/orders/list.html",
+            "detail": "admin/orders/detail.html",
+            "created": "admin/orders/created.html",
+        }
+    return {
+        "list": "customer/orders/list.html",
+        "detail": "customer/orders/detail.html",
+        "created": "customer/orders/created.html",
+    }
+
+
 def _branches() -> tuple[list[dict[str, Any]], ApiResult | None]:
     result = _api().get("/api/v1/branches")
     if not result.success:
@@ -211,17 +226,18 @@ def new_order():
 @order_bp.get("/<int:order_id>/created")
 def order_created(order_id: int):
     result = _api().get(f"/api/v1/orders/{order_id}")
+    templates = _role_templates()
     if not result.success or not isinstance(result.data, dict):
         return (
             render_template(
-                "order/order_created.html",
+                templates["created"],
                 order=None,
                 api_error=result,
                 api_error_message=_safe_error_message(result),
             ),
             _failure_status(result),
         )
-    return render_template("order/order_created.html", order=result.data, api_error=None)
+    return render_template(templates["created"], order=result.data, api_error=None)
 
 
 @order_bp.post("/<int:order_id>/assess")
@@ -237,9 +253,10 @@ def assess_order(order_id: int):
         if order_result.success and isinstance(order_result.data, dict)
         else None
     )
+    templates = _role_templates()
     return (
         render_template(
-            "order/order_created.html",
+            templates["created"],
             order=order,
             api_error=result,
             api_error_message=_safe_error_message(result),
@@ -255,11 +272,13 @@ def assessment_result(order_id: int):
 
 @order_bp.get("/<int:order_id>/detail")
 def view_order(order_id: int):
+    user = get_current_user()
+    templates = _role_templates()
     order_result = _api().get(f"/api/v1/orders/{order_id}")
     if not order_result.success or not isinstance(order_result.data, dict):
         return (
             render_template(
-                "order/order_detail.html",
+                templates["detail"],
                 order=None,
                 assessment=None,
                 payment=None,
@@ -271,12 +290,25 @@ def view_order(order_id: int):
             _failure_status(order_result),
         )
 
+    order_data = order_result.data
+    if user and user.get("role") != "admin" and order_data.get("customer_id") != user["user_id"]:
+        return render_template(
+            templates["detail"],
+            order=None,
+            assessment=None,
+            payment=None,
+            dispatch=None,
+            tracking=None,
+            api_error_message="You do not have permission to view this order.",
+            api_error=type("obj", (object,), {"error_code": "FORBIDDEN"})(),
+        ), 403
+
     assessment = _api().get(f"/api/v1/orders/{order_id}/assessment")
     missing_assessment = assessment.error_code == "ASSESSMENT_NOT_FOUND"
     if not assessment.success and not missing_assessment:
         return (
             render_template(
-                "order/order_detail.html",
+                templates["detail"],
                 order=order_result.data,
                 assessment=None,
                 payment=None,
@@ -299,7 +331,7 @@ def view_order(order_id: int):
     tracking_data = tracking.data if isinstance(tracking.data, dict) and tracking.success else None
 
     return render_template(
-        "order/order_detail.html",
+        templates["detail"],
         order=order_result.data,
         assessment=assessment_data,
         missing_assessment=missing_assessment,
@@ -314,6 +346,11 @@ def view_order(order_id: int):
 def recent_orders():
     params: dict[str, Any] = {}
     filter_error = None
+
+    user = get_current_user()
+    if user and user.get("role") != "admin":
+        params["customer_id"] = user["user_id"]
+
     customer_id = request.args.get("customer_id", "").strip()
     status_filter = request.args.get("status", "").strip()
     if customer_id:
@@ -344,18 +381,22 @@ def recent_orders():
                 "The backend returned an invalid response. Please try again later.",
                 "INVALID_BACKEND_RESPONSE",
             )
+    templates = _role_templates()
+    user = get_current_user()
+    is_admin_user = user is not None and user.get("role") == "admin"
+    tmpl_kwargs: dict[str, Any] = dict(
+        orders=orders,
+        statuses=current_app.config["ORDER_STATUSES"],
+        selected_status=status_filter,
+        filter_error=filter_error,
+        api_error=None if result.success else result,
+        api_error_message=None if result.success else _safe_error_message(result),
+    )
+    if is_admin_user:
+        tmpl_kwargs["customers"] = _customer_choices()
+        tmpl_kwargs["selected_customer_id"] = customer_id
     return (
-        render_template(
-            "order/orders.html",
-            orders=orders,
-            customers=_customer_choices(),
-            statuses=current_app.config["ORDER_STATUSES"],
-            selected_customer_id=customer_id,
-            selected_status=status_filter,
-            filter_error=filter_error,
-            api_error=None if result.success else result,
-            api_error_message=None if result.success else _safe_error_message(result),
-        ),
+        render_template(templates["list"], **tmpl_kwargs),
         200 if result.success else _failure_status(result),
     )
 

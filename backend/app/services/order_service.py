@@ -139,9 +139,8 @@ def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) ->
     payload = {
         "customer_id": request.customer_id,
         "origin_branch_id": request.origin_branch_id,
-        "status": OrderStatus.PENDING_APPROVAL.value,
+        "status": OrderStatus.APPROVED_PENDING_PAYMENT.value,
         "search_criteria_snapshot": snapshot,
-        "pickup_location_extracted": request.search_criteria.pickup_location,
     }
     response = _database_operation(
         "creating order",
@@ -179,6 +178,20 @@ def list_orders(
     return sorted(orders, key=lambda order: (order.created_at, order.order_id), reverse=True)
 
 
+def calculate_price(
+    weight_kg: float, volume_m3: float, service_type: str | None
+) -> Decimal:
+    base_fee = Decimal("10.00")
+    weight_fee = Decimal(str(weight_kg)) * Decimal("0.50")
+    volume_fee = Decimal(str(volume_m3)) * Decimal("5.00")
+    total = base_fee + weight_fee + volume_fee
+    if service_type and service_type.strip().upper() == "EXPRESS":
+        total = total * Decimal("1.5")
+    if total < Decimal("15.00"):
+        total = Decimal("15.00")
+    return total.quantize(Decimal("0.01"))
+
+
 def assess_order(
     client: SupabaseClientProtocol, order_id: int
 ) -> tuple[OrderAssessment, OrderStatus]:
@@ -194,6 +207,8 @@ def assess_order(
         )
 
     service_type = order.search_criteria_snapshot.get("service_type")
+    estimated_price: Decimal | None = None
+
     if not isinstance(service_type, str) or not service_type.strip():
         outcome = AssessmentOutcome.CLARIFICATION
         reason: str | None = "Service type requires clarification"
@@ -228,6 +243,11 @@ def assess_order(
             outcome = AssessmentOutcome.APPROVED
             reason = None
             resulting_status = OrderStatus.APPROVED_PENDING_PAYMENT
+            weight_kg = order.search_criteria_snapshot.get("weight_kg", 0)
+            volume_m3 = order.search_criteria_snapshot.get("volume_m3", 0)
+            estimated_price = calculate_price(
+                float(weight_kg), float(volume_m3), service_type
+            )
 
     rpc_response = _database_operation(
         "recording order assessment",
@@ -238,6 +258,9 @@ def assess_order(
                 "p_outcome": outcome.value,
                 "p_reason": reason,
                 "p_resulting_status": resulting_status.value,
+                "p_estimated_price": (
+                    str(estimated_price) if estimated_price is not None else None
+                ),
             },
         ).execute(),
     )
@@ -254,6 +277,11 @@ def assess_order(
             "order_id": result.get("order_id"),
             "outcome": result.get("assessment_outcome"),
             "reason": result.get("assessment_reason"),
+            "estimated_price": (
+                Decimal(str(result["assessment_estimated_price"]))
+                if result.get("assessment_estimated_price") is not None
+                else None
+            ),
             "created_at": result.get("assessment_created_at"),
         },
         "validating assessment result",
