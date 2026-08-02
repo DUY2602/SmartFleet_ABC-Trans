@@ -1,10 +1,11 @@
 import logging
 from collections.abc import Callable
+from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from backend.app.core.enums import DriverStatus, OrderStatus, ShipmentMilestone, VehicleStatus
+from backend.app.core.enums import DriverStatus, OrderStatus, VehicleStatus
 from backend.app.core.exceptions import BusinessError
 from backend.app.models.dispatch import DispatchAssignment, Driver, Shipment, Vehicle
 from backend.app.models.order import Order
@@ -46,6 +47,15 @@ def _rows(response: Any) -> list[dict[str, Any]]:
     raise TypeError("Supabase response data must be a list or object")
 
 
+def _rpc_result(response: Any) -> dict[str, Any]:
+    data = _response_data(response)
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if not isinstance(data, dict):
+        raise TypeError("Supabase RPC response data must be an object")
+    return data
+
+
 def _validated(model_type: type[ModelT], row: dict[str, Any], description: str) -> ModelT:
     try:
         return model_type.model_validate(row)
@@ -84,34 +94,129 @@ class DispatchService:
         return _validated(Driver, row, "validating driver")
 
     @staticmethod
-    def list_available_vehicles(
-        client: SupabaseClientProtocol, branch_id: int
-    ) -> list[Vehicle]:
+    def list_available_vehicles(client: SupabaseClientProtocol, branch_id: int) -> list[Vehicle]:
         response = _database_operation(
             "listing available vehicles",
-            lambda: client.table("vehicles")
-            .select("*")
-            .eq("branch_id", branch_id)
-            .eq("status", VehicleStatus.AVAILABLE.value)
-            .execute(),
+            lambda: (
+                client.table("vehicles")
+                .select("*")
+                .eq("branch_id", branch_id)
+                .eq("status", VehicleStatus.AVAILABLE.value)
+                .execute()
+            ),
         )
         rows = _database_operation("decoding available vehicles", lambda: _rows(response))
         return [_validated(Vehicle, row, "validating vehicle") for row in rows]
 
     @staticmethod
-    def list_available_drivers(
-        client: SupabaseClientProtocol, branch_id: int
-    ) -> list[Driver]:
+    def list_available_drivers(client: SupabaseClientProtocol, branch_id: int) -> list[Driver]:
         response = _database_operation(
             "listing available drivers",
-            lambda: client.table("drivers")
-            .select("*")
-            .eq("branch_id", branch_id)
-            .eq("status", DriverStatus.AVAILABLE.value)
-            .execute(),
+            lambda: (
+                client.table("drivers")
+                .select("*")
+                .eq("branch_id", branch_id)
+                .eq("status", DriverStatus.AVAILABLE.value)
+                .execute()
+            ),
         )
         rows = _database_operation("decoding available drivers", lambda: _rows(response))
         return [_validated(Driver, row, "validating driver") for row in rows]
+
+    @staticmethod
+    def get_resource_intelligence(client: SupabaseClientProtocol, order_id: int) -> dict[str, Any]:
+        order = get_order_from_service(client, order_id)
+        snapshot = order.search_criteria_snapshot
+        try:
+            cargo_volume = Decimal(str(snapshot.get("volume_m3")))
+            cargo_weight = Decimal(str(snapshot.get("weight_kg")))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise BusinessError(
+                500,
+                "A database operation failed",
+                "DATABASE_ERROR",
+            ) from exc
+
+        vehicle_response = _database_operation(
+            "listing dispatch intelligence vehicles",
+            lambda: client.table("vehicles").select("*").order("vehicle_id").execute(),
+        )
+        driver_response = _database_operation(
+            "listing dispatch intelligence drivers",
+            lambda: client.table("drivers").select("*").order("driver_id").execute(),
+        )
+        branch_response = _database_operation(
+            "listing dispatch intelligence branches",
+            lambda: client.table("branches").select("*").execute(),
+        )
+        vehicle_rows = _database_operation(
+            "decoding dispatch intelligence vehicles", lambda: _rows(vehicle_response)
+        )
+        driver_rows = _database_operation(
+            "decoding dispatch intelligence drivers", lambda: _rows(driver_response)
+        )
+        branch_rows = _database_operation(
+            "decoding dispatch intelligence branches", lambda: _rows(branch_response)
+        )
+        branch_names = {
+            row.get("branch_id"): row.get("branch_name", f"Branch {row.get('branch_id')}")
+            for row in branch_rows
+        }
+
+        vehicles: list[dict[str, Any]] = []
+        for row in vehicle_rows:
+            vehicle = _validated(Vehicle, row, "validating intelligence vehicle")
+            reasons: list[str] = []
+            if vehicle.status != VehicleStatus.AVAILABLE:
+                reasons.append(f"Status is {vehicle.status.value.replace('_', ' ').title()}")
+            if vehicle.branch_id != order.origin_branch_id:
+                reasons.append("Assigned to a different branch")
+            if vehicle.capacity_volume < cargo_volume:
+                reasons.append(f"Needs {cargo_volume} m³; capacity is {vehicle.capacity_volume} m³")
+            vehicles.append(
+                {
+                    **vehicle.model_dump(mode="json"),
+                    "branch_name": branch_names.get(
+                        vehicle.branch_id, f"Branch {vehicle.branch_id}"
+                    ),
+                    "eligible": not reasons,
+                    "reasons": reasons,
+                    "remaining_capacity_volume": max(
+                        vehicle.capacity_volume - cargo_volume,
+                        Decimal("0"),
+                    ),
+                }
+            )
+
+        drivers: list[dict[str, Any]] = []
+        for row in driver_rows:
+            driver = _validated(Driver, row, "validating intelligence driver")
+            reasons = []
+            if driver.status != DriverStatus.AVAILABLE:
+                reasons.append(f"Status is {driver.status.value.replace('_', ' ').title()}")
+            if driver.branch_id != order.origin_branch_id:
+                reasons.append("Assigned to a different branch")
+            drivers.append(
+                {
+                    **driver.model_dump(mode="json"),
+                    "branch_name": branch_names.get(driver.branch_id, f"Branch {driver.branch_id}"),
+                    "eligible": not reasons,
+                    "reasons": reasons,
+                }
+            )
+
+        return {
+            "order": order.model_dump(mode="json"),
+            "order_id": order.order_id,
+            "origin_branch_id": order.origin_branch_id,
+            "origin_branch_name": branch_names.get(
+                order.origin_branch_id, f"Branch {order.origin_branch_id}"
+            ),
+            "cargo_weight_kg": cargo_weight,
+            "cargo_volume_m3": cargo_volume,
+            "vehicles": vehicles,
+            "drivers": drivers,
+        }
 
     @staticmethod
     def create_dispatch_assignment(
@@ -140,6 +245,13 @@ class DispatchService:
                 "Vehicle does not belong to the order's branch",
                 "VEHICLE_BRANCH_MISMATCH",
             )
+        requested_volume = order.search_criteria_snapshot.get("volume_m3")
+        if requested_volume is None or float(vehicle.capacity_volume) < float(requested_volume):
+            raise BusinessError(
+                400,
+                "Vehicle capacity is insufficient for this order",
+                "VEHICLE_CAPACITY_INSUFFICIENT",
+            )
 
         # Step 3: Get and validate driver
         driver: Driver = DispatchService.get_driver(client, request.driver_id)
@@ -165,68 +277,75 @@ class DispatchService:
                 "DISPATCH_ALREADY_EXISTS",
             )
 
-        # Step 5: Insert dispatch_assignment
-        assignment_payload = {
-            "order_id": request.order_id,
-            "vehicle_id": request.vehicle_id,
-            "driver_id": request.driver_id,
-        }
-        assignment_response = _database_operation(
-            "creating dispatch assignment",
-            lambda: client.table("dispatch_assignments").insert(assignment_payload).execute(),
+        # Step 5: Commit the assignment, resource reservations, order status, and
+        # shipment as one PostgreSQL transaction. The RPC repeats the guards while
+        # holding row locks so concurrent dispatchers cannot reserve the same resource.
+        rpc_response = _database_operation(
+            "creating dispatch assignment and shipment",
+            lambda: client.rpc(
+                "create_dispatch_assignment_and_shipment",
+                {
+                    "p_order_id": request.order_id,
+                    "p_vehicle_id": request.vehicle_id,
+                    "p_driver_id": request.driver_id,
+                },
+            ).execute(),
         )
-        assignment_rows = _database_operation(
-            "decoding created dispatch assignment", lambda: _rows(assignment_response)
-        )
-        if not assignment_rows:
+        result = _database_operation("decoding dispatch result", lambda: _rpc_result(rpc_response))
+        if result.get("created") is not True:
+            reason = result.get("reason")
+            errors = {
+                "ORDER_NOT_FOUND": (404, "Order not found", "ORDER_NOT_FOUND"),
+                "ORDER_NOT_READY_FOR_DISPATCH": (
+                    400,
+                    "Order is not ready for dispatch",
+                    "ORDER_NOT_READY_FOR_DISPATCH",
+                ),
+                "VEHICLE_NOT_AVAILABLE": (
+                    400,
+                    "Vehicle is not available",
+                    "VEHICLE_NOT_AVAILABLE",
+                ),
+                "DRIVER_NOT_AVAILABLE": (
+                    400,
+                    "Driver is not available",
+                    "DRIVER_NOT_AVAILABLE",
+                ),
+                "VEHICLE_BRANCH_MISMATCH": (
+                    400,
+                    "Vehicle does not belong to the order's branch",
+                    "VEHICLE_BRANCH_MISMATCH",
+                ),
+                "VEHICLE_CAPACITY_INSUFFICIENT": (
+                    400,
+                    "Vehicle capacity is insufficient for this order",
+                    "VEHICLE_CAPACITY_INSUFFICIENT",
+                ),
+                "DRIVER_BRANCH_MISMATCH": (
+                    400,
+                    "Driver does not belong to the order's branch",
+                    "DRIVER_BRANCH_MISMATCH",
+                ),
+                "DISPATCH_ALREADY_EXISTS": (
+                    409,
+                    "A dispatch assignment already exists for this order",
+                    "DISPATCH_ALREADY_EXISTS",
+                ),
+            }
+            if reason in errors:
+                raise BusinessError(*errors[reason])
             raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
+
         assignment = _validated(
-            DispatchAssignment, assignment_rows[0], "validating created dispatch assignment"
+            DispatchAssignment,
+            result["assignment"],
+            "validating created dispatch assignment",
         )
-
-        # Step 6: Update vehicle status to IN_USE
-        _database_operation(
-            "updating vehicle status",
-            lambda: client.table("vehicles")
-            .update({"status": VehicleStatus.IN_USE.value})
-            .eq("vehicle_id", request.vehicle_id)
-            .execute(),
+        shipment = _validated(
+            Shipment,
+            result["shipment"],
+            "validating created shipment",
         )
-
-        # Step 7: Update driver status to ASSIGNED
-        _database_operation(
-            "updating driver status",
-            lambda: client.table("drivers")
-            .update({"status": DriverStatus.ASSIGNED.value})
-            .eq("driver_id", request.driver_id)
-            .execute(),
-        )
-
-        # Step 8: Update order status to DISPATCHED
-        _database_operation(
-            "updating order status",
-            lambda: client.table("orders")
-            .update({"status": OrderStatus.DISPATCHED.value})
-            .eq("order_id", request.order_id)
-            .execute(),
-        )
-
-        # Step 9: Create shipment with PICKED_UP milestone
-        shipment_payload = {
-            "order_id": request.order_id,
-            "assignment_id": assignment.assignment_id,
-            "current_milestone": ShipmentMilestone.PICKED_UP.value,
-        }
-        shipment_response = _database_operation(
-            "creating shipment",
-            lambda: client.table("shipments").insert(shipment_payload).execute(),
-        )
-        shipment_rows = _database_operation(
-            "decoding created shipment", lambda: _rows(shipment_response)
-        )
-        if not shipment_rows:
-            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
-        shipment = _validated(Shipment, shipment_rows[0], "validating created shipment")
 
         return assignment, shipment
 
@@ -236,10 +355,9 @@ def get_assignments_by_driver(
 ) -> list[dict[str, Any]]:
     response = _database_operation(
         "listing dispatch assignments for driver",
-        lambda: client.table("dispatch_assignments")
-        .select("*")
-        .eq("driver_id", driver_id)
-        .execute(),
+        lambda: (
+            client.table("dispatch_assignments").select("*").eq("driver_id", driver_id).execute()
+        ),
     )
     rows = _database_operation("decoding dispatch assignments", lambda: _rows(response))
     results: list[dict[str, Any]] = []
@@ -264,9 +382,7 @@ def get_assignments_by_driver(
     return results
 
 
-def get_dispatch_by_order(
-    client: SupabaseClientProtocol, order_id: int
-) -> dict[str, Any] | None:
+def get_dispatch_by_order(client: SupabaseClientProtocol, order_id: int) -> dict[str, Any] | None:
     assignment_row = _select_one(client, "dispatch_assignments", "order_id", order_id)
     if assignment_row is None:
         return None

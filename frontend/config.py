@@ -7,7 +7,6 @@ load_dotenv()
 DEVELOPMENT_SECRET_KEY = "development-only-change-me"
 
 
-
 ORDER_STATUSES: tuple[str, ...] = (
     "PENDING_APPROVAL",
     "APPROVED_PENDING_PAYMENT",
@@ -32,11 +31,7 @@ class Config:
     FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
     FLASK_DEBUG = _as_bool(os.getenv("FLASK_DEBUG"), default=APP_ENV == "development")
     SECRET_KEY = os.getenv("FLASK_SECRET_KEY", DEVELOPMENT_SECRET_KEY)
-    ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin")
     GOGODUK_API_KEY = os.getenv("GOGODUK_API_KEY", "")
-    SUPABASE_URL = os.getenv("SUPABASE_URL", "")
-    SUPABASE_KEY = os.getenv("SUPABASE_KEY", "")
-    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
     API_TIMEOUT_SECONDS = float(os.getenv("API_TIMEOUT_SECONDS", "10"))
     ORDER_STATUSES = ORDER_STATUSES
     CSRF_ENABLED = True

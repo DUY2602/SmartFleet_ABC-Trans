@@ -34,4 +34,3 @@ class Receipt(BaseModel):
 
 
 __all__ = ["Payment", "PaymentMethod", "Receipt"]
-

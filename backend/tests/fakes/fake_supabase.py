@@ -55,7 +55,9 @@ class FakeTableQuery:
             inserted = self.client.insert_row(self.table_name, self.insert_payload or {})
             return FakeResponse([inserted])
         if self.operation == "update":
-            updated = self.client.update_rows(self.table_name, self.update_payload or {}, self.filters)
+            updated = self.client.update_rows(
+                self.table_name, self.update_payload or {}, self.filters
+            )
             return FakeResponse(updated)
 
         rows = [deepcopy(row) for row in self.client.tables[self.table_name]]
@@ -81,6 +83,10 @@ class FakeRpcQuery:
             return FakeResponse(deepcopy(self.client.rpc_response_overrides[self.name]))
         if self.name == "record_order_assessment_and_update_status":
             return FakeResponse(self.client.record_assessment(self.params))
+        if self.name == "create_dispatch_assignment_and_shipment":
+            return FakeResponse(self.client.create_dispatch(self.params))
+        if self.name == "update_shipment_milestone":
+            return FakeResponse(self.client.update_shipment_milestone(self.params))
         if self.name == "complete_order_if_ready":
             return FakeResponse(self.client.complete_order(self.params))
         raise RuntimeError(f"unsupported fake RPC: {self.name}")
@@ -123,11 +129,36 @@ class FakeSupabase:
             client.branch(3, "Binh Duong", "Binh Duong"),
         ]
         client.tables["profiles"] = [
-            client.profile(1, "Nguyen Minh Anh", "customer", "INDIVIDUAL", 5_000_000, email="minhanh@example.vn"),
-            client.profile(2, "Tran Gia Bao", "customer", "INDIVIDUAL", 12_000_000, email="giabao@example.vn"),
-            client.profile(3, "Saigon Retail Company", "customer", "B2B", 250_000_000, email="info@saigonretail.vn"),
-            client.profile(4, "Mekong Foods Distribution", "customer", "B2B", 500_000_000, email="ops@mekongfoods.vn"),
-            client.profile(100, "System Admin", "admin", "INDIVIDUAL", 0, email="admin@smartfleet.vn"),
+            client.profile(
+                1,
+                "Nguyen Minh Anh",
+                "customer",
+                "INDIVIDUAL",
+                5_000_000,
+                email="minhanh@example.vn",
+            ),
+            client.profile(
+                2, "Tran Gia Bao", "customer", "INDIVIDUAL", 12_000_000, email="giabao@example.vn"
+            ),
+            client.profile(
+                3,
+                "Saigon Retail Company",
+                "customer",
+                "B2B",
+                250_000_000,
+                email="info@saigonretail.vn",
+            ),
+            client.profile(
+                4,
+                "Mekong Foods Distribution",
+                "customer",
+                "B2B",
+                500_000_000,
+                email="ops@mekongfoods.vn",
+            ),
+            client.profile(
+                100, "System Admin", "admin", "INDIVIDUAL", 0, email="admin@smartfleet.vn"
+            ),
         ]
         client.tables["vehicles"] = [
             client.vehicle(1, 1, 12, "AVAILABLE"),
@@ -176,7 +207,17 @@ class FakeSupabase:
             row.setdefault("issued_timestamp", now)
         else:
             row.setdefault("created_at", now)
-        if table_name in {"profiles", "branches", "orders", "vehicles", "drivers", "payment_methods", "payments", "shipments", "trackings"}:
+        if table_name in {
+            "profiles",
+            "branches",
+            "orders",
+            "vehicles",
+            "drivers",
+            "payment_methods",
+            "payments",
+            "shipments",
+            "trackings",
+        }:
             row.setdefault("updated_at", now)
         if table_name == "orders":
             snapshot = row.get("search_criteria_snapshot") or {}
@@ -186,7 +227,9 @@ class FakeSupabase:
         self.tables[table_name].append(row)
         return deepcopy(row)
 
-    def update_rows(self, table_name: str, payload: dict[str, Any], filters: list[tuple[str, Any]]) -> list[dict[str, Any]]:
+    def update_rows(
+        self, table_name: str, payload: dict[str, Any], filters: list[tuple[str, Any]]
+    ) -> list[dict[str, Any]]:
         updated = []
         for row in self.tables[table_name]:
             match = all(row.get(col) == val for col, val in filters)
@@ -197,10 +240,17 @@ class FakeSupabase:
         return updated
 
     def profile(
-        self, customer_id: int, name: str, role: str, account_class: str, credit_limit: float,
-        email: str | None = None, password: str = "password",
+        self,
+        customer_id: int,
+        name: str,
+        role: str,
+        account_class: str,
+        credit_limit: float,
+        email: str | None = None,
+        password: str = "password",
     ) -> dict[str, Any]:
         import hashlib
+
         password_hash = hashlib.sha256(("abc-trans-smartfm" + password).encode()).hexdigest()
         return {
             "customer_id": customer_id,
@@ -237,10 +287,18 @@ class FakeSupabase:
         }
 
     def driver(
-        self, driver_id: int, full_name: str, license_class: str, status: str, branch_id: int,
-        email: str | None = None, phone: str | None = None, password: str = "password",
+        self,
+        driver_id: int,
+        full_name: str,
+        license_class: str,
+        status: str,
+        branch_id: int,
+        email: str | None = None,
+        phone: str | None = None,
+        password: str = "password",
     ) -> dict[str, Any]:
         import hashlib
+
         password_hash = hashlib.sha256(("abc-trans-smartfm" + password).encode()).hexdigest()
         return {
             "driver_id": driver_id,
@@ -419,6 +477,97 @@ class FakeSupabase:
             "reason": "COMPLETED",
             "order_id": order_id,
             "order_status": "COMPLETED",
+        }
+
+    def create_dispatch(self, params: dict[str, Any]) -> dict[str, Any]:
+        order_id = params["p_order_id"]
+        vehicle_id = params["p_vehicle_id"]
+        driver_id = params["p_driver_id"]
+        order = self.find("orders", "order_id", order_id)
+        if order is None:
+            return {"created": False, "reason": "ORDER_NOT_FOUND"}
+        if order["status"] != "CONFIRMED_FOR_DISPATCH":
+            return {"created": False, "reason": "ORDER_NOT_READY_FOR_DISPATCH"}
+        vehicle = self.find("vehicles", "vehicle_id", vehicle_id)
+        if vehicle is None or vehicle["status"] != "AVAILABLE":
+            return {"created": False, "reason": "VEHICLE_NOT_AVAILABLE"}
+        driver = self.find("drivers", "driver_id", driver_id)
+        if driver is None or driver["status"] != "AVAILABLE":
+            return {"created": False, "reason": "DRIVER_NOT_AVAILABLE"}
+        if vehicle["branch_id"] != order["origin_branch_id"]:
+            return {"created": False, "reason": "VEHICLE_BRANCH_MISMATCH"}
+        requested_volume = order["search_criteria_snapshot"].get("volume_m3", 0)
+        if vehicle["capacity_volume"] < requested_volume:
+            return {"created": False, "reason": "VEHICLE_CAPACITY_INSUFFICIENT"}
+        if driver["branch_id"] != order["origin_branch_id"]:
+            return {"created": False, "reason": "DRIVER_BRANCH_MISMATCH"}
+        if self.find("dispatch_assignments", "order_id", order_id) is not None:
+            return {"created": False, "reason": "DISPATCH_ALREADY_EXISTS"}
+
+        assignment = self.insert_row(
+            "dispatch_assignments",
+            {
+                "order_id": order_id,
+                "vehicle_id": vehicle_id,
+                "driver_id": driver_id,
+            },
+        )
+        vehicle.update({"status": "IN_USE", "updated_at": self.next_timestamp()})
+        driver.update({"status": "ASSIGNED", "updated_at": self.next_timestamp()})
+        order.update({"status": "DISPATCHED", "updated_at": self.next_timestamp()})
+        shipment = self.insert_row(
+            "shipments",
+            {
+                "order_id": order_id,
+                "assignment_id": assignment["assignment_id"],
+                "current_milestone": "PICKED_UP",
+                "estimated_eta": None,
+            },
+        )
+        return {
+            "created": True,
+            "reason": "CREATED",
+            "assignment": assignment,
+            "shipment": shipment,
+        }
+
+    def update_shipment_milestone(self, params: dict[str, Any]) -> dict[str, Any]:
+        shipment = self.find("shipments", "shipment_id", params["p_shipment_id"])
+        if shipment is None:
+            return {"updated": False, "reason": "SHIPMENT_NOT_FOUND"}
+        current = shipment["current_milestone"]
+        target = params["p_milestone"]
+        allowed = {
+            "PICKED_UP": {"IN_TRANSIT", "DELIVERY_FAILED"},
+            "IN_TRANSIT": {"DELIVERED", "DELIVERY_FAILED"},
+        }
+        if target not in allowed.get(current, set()):
+            return {"updated": False, "reason": "INVALID_MILESTONE_TRANSITION"}
+
+        shipment.update(
+            {
+                "current_milestone": target,
+                "updated_at": self.next_timestamp(),
+            }
+        )
+        if target in {"DELIVERED", "DELIVERY_FAILED"}:
+            assignment = self.find(
+                "dispatch_assignments",
+                "assignment_id",
+                shipment["assignment_id"],
+            )
+            if assignment is not None:
+                vehicle = self.find("vehicles", "vehicle_id", assignment["vehicle_id"])
+                driver = self.find("drivers", "driver_id", assignment["driver_id"])
+                if vehicle is not None:
+                    vehicle.update({"status": "AVAILABLE", "updated_at": self.next_timestamp()})
+                if driver is not None:
+                    driver.update({"status": "AVAILABLE", "updated_at": self.next_timestamp()})
+        return {
+            "updated": True,
+            "reason": "UPDATED",
+            "shipment_id": shipment["shipment_id"],
+            "current_milestone": target,
         }
 
     def find(self, table_name: str, column: str, value: Any) -> dict[str, Any] | None:

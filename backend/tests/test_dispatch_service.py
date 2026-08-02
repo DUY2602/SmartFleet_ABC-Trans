@@ -86,15 +86,11 @@ class TestCreateDispatchAssignment:
         assert driver.status == DriverStatus.ASSIGNED
 
         # Verify order status changed
-        order_row = next(
-            row for row in fake_supabase.tables["orders"] if row["order_id"] == 100
-        )
+        order_row = next(row for row in fake_supabase.tables["orders"] if row["order_id"] == 100)
         assert order_row["status"] == OrderStatus.DISPATCHED.value
 
     def test_rejects_order_not_confirmed(self, fake_supabase):
-        fake_supabase.add_order(
-            order_id=101, status=OrderStatus.APPROVED_PENDING_PAYMENT.value
-        )
+        fake_supabase.add_order(order_id=101, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
 
         try:
             DispatchService.create_dispatch_assignment(
@@ -146,6 +142,23 @@ class TestCreateDispatchAssignment:
         except BusinessError as exc:
             assert exc.status_code == 400
             assert exc.error_code == "VEHICLE_BRANCH_MISMATCH"
+
+    def test_rejects_vehicle_with_insufficient_capacity(self, fake_supabase):
+        fake_supabase.add_order(
+            order_id=107,
+            branch_id=1,
+            status=OrderStatus.CONFIRMED_FOR_DISPATCH.value,
+            volume_m3=15,
+        )
+
+        with pytest.raises(BusinessError) as error:
+            DispatchService.create_dispatch_assignment(
+                fake_supabase,
+                type("Request", (), {"order_id": 107, "vehicle_id": 1, "driver_id": 1})(),
+            )
+
+        assert error.value.status_code == 400
+        assert error.value.error_code == "VEHICLE_CAPACITY_INSUFFICIENT"
 
     def test_rejects_driver_wrong_branch(self, fake_supabase):
         fake_supabase.add_order(

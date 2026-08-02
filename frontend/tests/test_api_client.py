@@ -88,9 +88,9 @@ def test_connection_failure_returns_safe_result() -> None:
 
 
 def test_timeout_returns_distinct_result() -> None:
-    result = ApiClient(
-        "http://api.test", session=RecordingSession(requests.Timeout("late"))
-    ).get("/orders")
+    result = ApiClient("http://api.test", session=RecordingSession(requests.Timeout("late"))).get(
+        "/orders"
+    )
 
     assert result.error_code == "BACKEND_TIMEOUT"
     assert result.status_code is None
@@ -109,9 +109,9 @@ def test_malformed_json_is_rejected() -> None:
     [{"detail": "not an envelope"}, ["unexpected"], None],
 )
 def test_non_envelope_json_is_rejected(payload: Any) -> None:
-    result = ApiClient(
-        "http://api.test", session=RecordingSession(FakeResponse(200, payload))
-    ).get("/orders")
+    result = ApiClient("http://api.test", session=RecordingSession(FakeResponse(200, payload))).get(
+        "/orders"
+    )
 
     assert result.error_code == "INVALID_BACKEND_RESPONSE"
 

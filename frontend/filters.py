@@ -9,6 +9,14 @@ STATUS_LABELS = {
     "DISPATCHED": "Dispatched",
     "COMPLETED": "Completed",
     "REJECTED": "Rejected",
+    "PENDING": "Pending",
+    "PAID": "Paid",
+    "FAILED": "Failed",
+    "PICKED_UP": "Picked up",
+    "IN_TRANSIT": "In transit",
+    "DELIVERED": "Delivered",
+    "DELIVERY_FAILED": "Delivery failed",
+    "LIVE": "Live",
 }
 
 
@@ -34,6 +42,21 @@ def format_number(value: object) -> str:
         return rendered.rstrip("0").rstrip(".") if "." in rendered else rendered
     except (InvalidOperation, TypeError, ValueError):
         return str(value)
+
+
+METHOD_LABELS = {
+    "GATEWAY": "Gateway",
+    "COD": "Cash on delivery",
+    "POSTPAID": "Postpaid",
+}
+
+
+def method_label(value: object) -> str:
+    """Payment method names are acronyms, so title-casing them produces "Cod"."""
+    if value in {None, ""}:
+        return "Not selected"
+    text = str(value).strip().upper()
+    return METHOD_LABELS.get(text, text.replace("_", " ").capitalize())
 
 
 def status_label(value: object) -> str:

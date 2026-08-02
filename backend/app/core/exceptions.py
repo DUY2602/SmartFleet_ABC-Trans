@@ -35,9 +35,7 @@ async def business_error_handler(_request: Request, exc: BusinessError) -> JSONR
     )
 
 
-async def validation_error_handler(
-    _request: Request, exc: RequestValidationError
-) -> JSONResponse:
+async def validation_error_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
     return _error_json(
         status_code=422,
         message="Validation failed",

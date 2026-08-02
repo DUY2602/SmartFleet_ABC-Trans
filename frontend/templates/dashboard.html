@@ -1,184 +1,91 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
-{% block title %}Dashboard &mdash; SmartFleet Logistics{% endblock %}
+{% from "components/stage_rail.html" import fleet_pipeline_rail %}
+{% from "components/lifecycle_timeline.html" import lifecycle_timeline %}
+{% block title %}Action Centre — SmartFleet{% endblock %}
 
 {% block content %}
-  <div class="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.15em] text-brand-700">Dashboard</p>
-        <h1 class="mt-1 font-display text-3xl font-bold tracking-tight text-ink-900">Welcome, {{ user.name }}</h1>
-        <p class="mt-1 text-sm text-ink-500">{{ 'Monitor and manage your logistics operations.' if user.role == 'admin' else 'Track your shipments and manage orders.' }}</p>
-      </div>
-      <div class="flex gap-2">
-        {% if user.role == 'customer' %}
-          <a class="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-600" href="{{ url_for('orders.new_order') }}">New order</a>
-        {% endif %}
-        {% if user.role == 'admin' %}
-          <a class="inline-flex items-center gap-1.5 rounded-xl border border-ink-200 bg-white px-5 py-2.5 text-sm font-semibold text-ink-700 shadow-soft transition hover:bg-ink-50" href="{{ url_for('orders.recent_orders') }}">All orders</a>
-        {% endif %}
-      </div>
+{{ fleet_pipeline_rail(
+     pipeline,
+     scope_label=('Fleet pipeline' if user.role == 'admin' else ('Assigned pipeline' if user.role == 'driver' else 'Your pipeline')),
+     scope_value=(lifecycles|length ~ ' active record' ~ ('' if lifecycles|length == 1 else 's')),
+     status_note=(user.role|capitalize ~ ' scope')
+   ) }}
+<main class="sf-command-page">
+  <header class="sf-page-heading">
+    <div>
+      <h1>{{ 'Fleet Action Centre' if user.role == 'admin' else ('Driver Action Centre' if user.role == 'driver' else 'Customer Action Centre') }}</h1>
+      <p>{{ 'Prioritise A1 assessment, A2 payment, A3 dispatch and A4 delivery work.' if user.role == 'admin' else ('Every control below belongs to a shipment assigned to you.' if user.role == 'driver' else 'Continue the next valid step without losing the original order record.') }}</p>
     </div>
+    <div class="sf-page-actions">
+      {% if user.role == 'customer' %}<a class="sf-signal-action" href="{{ url_for('orders.new_order') }}">Create delivery request</a>{% endif %}
+      {% if user.role == 'admin' %}<a class="sf-dark-action" href="{{ url_for('orders.recent_orders') }}">Open order register</a>{% endif %}
+      {% if user.role == 'driver' %}<a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Refresh assignments</a>{% endif %}
+    </div>
+  </header>
 
-    {% if user.role == 'admin' %}
-      {% if user.role == 'driver' %}
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Assigned deliveries</p><span class="rounded-full bg-brand-100 p-1.5 text-brand-700"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ assignments|length }}</p>
-          </div>
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Active shipments</p><span class="rounded-full bg-accent-100 p-1.5 text-accent-700"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ assignments|selectattr('order.status', 'equalto', 'DISPATCHED')|list|length }}</p>
-          </div>
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Delivered</p><span class="rounded-full bg-success-100 p-1.5 text-success-600"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h18v10H3z"/><path d="M3 9V5h18v4"/><path d="M8 19v2"/><path d="M16 19v2"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ assignments|selectattr('order.status', 'equalto', 'COMPLETED')|list|length }}</p>
-          </div>
-        </div>
-      {% else %}
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Total orders</p><span class="rounded-full bg-brand-100 p-1.5 text-brand-700"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ orders|length }}+</p>
-          </div>
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Active shipments</p><span class="rounded-full bg-accent-100 p-1.5 text-accent-700"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ orders|selectattr('status', 'in', ['DISPATCHED'])|list|length }}</p>
-          </div>
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Available vehicles</p><span class="rounded-full bg-success-100 p-1.5 text-success-600"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h18v10H3z"/><path d="M3 9V5h18v4"/><path d="M8 19v2"/><path d="M16 19v2"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">-</p>
-          </div>
-          <div class="rounded-xl border border-ink-200/60 bg-white p-5 shadow-soft">
-            <div class="flex items-center justify-between"><p class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Pending approval</p><span class="rounded-full bg-danger-100 p-1.5 text-danger-600"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span></div>
-            <p class="mt-3 text-3xl font-bold text-ink-900">{{ orders|selectattr('status', 'equalto', 'PENDING_APPROVAL')|list|length }}</p>
-          </div>
-        </div>
-      {% endif %}
-    {% endif %}
+  {% if dashboard_error %}
+    <div class="sf-recovery-banner" role="alert">
+      <div><strong>Action Centre could not load</strong><p>{{ dashboard_error }} Your session and entered work were not changed.</p></div>
+      <a href="{{ url_for('dashboard.index') }}">Retry Action Centre</a>
+    </div>
+  {% endif %}
 
-    <div class="mt-10">
-      <div class="flex items-center justify-between">
-        <h2 class="font-display text-lg font-semibold text-ink-900">Recent orders</h2>
-        <a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('orders.recent_orders') }}">View all</a>
-      </div>
+  <dl class="sf-command-metrics sf-action-metrics">
+    {% for group in action_groups %}
+      <div><dt>{{ group.title }}</dt><dd>{{ group['items']|length }}</dd></div>
+    {% endfor %}
+  </dl>
 
-      {% if orders %}
-        <div class="mt-4 overflow-hidden rounded-xl border border-ink-200/60 bg-white shadow-soft">
-          <table class="min-w-full text-left text-sm">
-            <thead><tr class="border-b border-ink-200/60 bg-ink-50">
-              <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Order</th>
-              <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Route</th>
-              <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Status</th>
-              <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Action</th>
-            </tr></thead>
-            <tbody class="divide-y divide-ink-200/40">
-              {% for order in orders %}
-                <tr class="transition hover:bg-ink-50/50">
-                  <td class="px-5 py-4 font-semibold text-ink-900">#{{ order.order_id }}</td>
-                  <td class="px-5 py-4"><span class="block text-ink-900">{{ order.search_criteria_snapshot.pickup_location }}</span><span class="text-xs text-ink-500">to {{ order.search_criteria_snapshot.dropoff_location }}</span></td>
-                  <td class="px-5 py-4">{{ status_badge(order.status) }}</td>
-                  <td class="px-5 py-4">
-                    {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] and user.role == 'admin' %}
-                      <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="text-sm font-medium text-brand-700 hover:text-brand-600" type="submit">Assess</button></form>
-                    {% elif order.status == 'APPROVED_PENDING_PAYMENT' and user.role != 'admin' %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('payments.setup_payment', order_id=order.order_id) }}">Pay</a>
-                    {% elif order.status == 'CONFIRMED_FOR_DISPATCH' and user.role == 'admin' %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Dispatch</a>
-                    {% elif order.status in ['DISPATCHED', 'COMPLETED'] %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
-                    {% else %}<a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View</a>
-                    {% endif %}
-                  </td>
-                </tr>
+  <section class="sf-action-centre" aria-labelledby="action-centre-title">
+    <div class="sf-section-head">
+      <div><h2 id="action-centre-title">Contextual next actions</h2><p>Each queue exposes the next action allowed by the current lifecycle state.</p></div>
+    </div>
+    <div class="sf-action-columns">
+      {% for group in action_groups %}
+        <section class="sf-action-lane" aria-labelledby="action-lane-{{ loop.index }}">
+          <header><h3 id="action-lane-{{ loop.index }}">{{ group.title }}</h3><span>{{ group['items']|length }}</span></header>
+          {% if group['items'] %}
+            <ol>
+              {% for item in group['items'] %}
+                <li>
+                  <div class="sf-action-record">
+                    <code>{{ item.identifier }}</code>
+                    {{ status_badge(item.status) }}
+                  </div>
+                  <strong title="{{ item.route }}">{{ item.route }}</strong>
+                  <p>{{ item.description }}</p>
+                  <a href="{{ item.href }}">{{ item.label }}
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+                  </a>
+                </li>
               {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% else %}
-        <div class="mt-4 rounded-xl border border-ink-200/60 bg-white p-10 text-center shadow-soft">
-          <p class="text-ink-500">No orders yet.</p>
-          {% if user.role == 'customer' %}
-          <a class="mt-3 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600" href="{{ url_for('orders.new_order') }}">Create your first order</a>
+            </ol>
+          {% else %}
+            <div class="sf-lane-empty">
+              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 9h20v16H6zM10 5h12v4M10 15h12M10 20h8"/></svg>
+              <strong>Queue clear</strong>
+              <p>{{ group.empty_copy }}.</p>
+            </div>
           {% endif %}
-        </div>
-      {% endif %}
+        </section>
+      {% endfor %}
     </div>
+  </section>
 
-    {% if user.role == 'admin' %}
-      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders') }}">
-          <strong class="block text-sm font-semibold text-ink-900">Orders</strong>
-          <small class="mt-1 block text-xs text-ink-500">Create, assess, and manage transport orders</small>
-        </a>
-        <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders') }}">
-          <strong class="block text-sm font-semibold text-ink-900">Payments</strong>
-          <small class="mt-1 block text-xs text-ink-500">Process payments and issue receipts</small>
-        </a>
-        <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders') }}">
-          <strong class="block text-sm font-semibold text-ink-900">Dispatch</strong>
-          <small class="mt-1 block text-xs text-ink-500">Assign vehicles and drivers</small>
-        </a>
-        <a class="rounded-xl border border-ink-200/60 bg-white p-4 shadow-soft transition hover:border-brand-200 hover:shadow-card" href="{{ url_for('orders.recent_orders') }}">
-          <strong class="block text-sm font-semibold text-ink-900">Tracking</strong>
-          <small class="mt-1 block text-xs text-ink-500">Monitor shipments in real time</small>
-        </a>
-      </div>
-    {% endif %}
+  {% if featured_timeline %}
+    {{ lifecycle_timeline(featured_timeline, 'Most recent lifecycle') }}
+  {% else %}
+    <section class="sf-empty-work sf-dashboard-empty">
+      <strong>No lifecycle records are available for this role.</strong>
+      <p>{{ 'Create the first delivery request to begin A1.' if user.role == 'customer' else ('New customer orders will appear after creation.' if user.role == 'admin' else 'An administrator must assign a shipment before driver work begins.') }}</p>
+      {% if user.role == 'customer' %}<a class="sf-signal-action" href="{{ url_for('orders.new_order') }}">Create first request</a>{% endif %}
+    </section>
+  {% endif %}
 
-    {% if user.role == 'driver' %}
-      <div class="mt-10">
-        <h2 class="font-display text-lg font-semibold text-ink-900">My deliveries</h2>
-        {% if assignments %}
-          <div class="mt-4 overflow-hidden rounded-xl border border-ink-200/60 bg-white shadow-soft">
-            <table class="min-w-full text-left text-sm">
-              <thead><tr class="border-b border-ink-200/60 bg-ink-50">
-                <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Order</th>
-                <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Route</th>
-                <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Status</th>
-                <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Payment</th>
-                <th class="px-5 py-3.5 text-xs font-semibold uppercase tracking-[0.1em] text-ink-500">Action</th>
-              </tr></thead>
-              <tbody class="divide-y divide-ink-200/40">
-                {% for item in assignments %}
-                  {% set order = item.order %}
-                  {% set payment = item.payment %}
-                  {% set payment_method = item.payment_method %}
-                  <tr class="transition hover:bg-ink-50/50">
-                    <td class="px-5 py-4 font-semibold text-ink-900">#{{ order.order_id }}</td>
-                    <td class="px-5 py-4">
-                      <span class="block text-ink-900">{{ order.search_criteria_snapshot.pickup_location }}</span>
-                      <span class="text-xs text-ink-500">to {{ order.search_criteria_snapshot.dropoff_location }}</span>
-                    </td>
-                    <td class="px-5 py-4">{{ status_badge(order.status) }}</td>
-                    <td class="px-5 py-4">
-                      {% if payment %}
-                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold
-                          {% if payment.status == 'PAID' %}bg-success-100 text-success-700
-                          {% elif payment.status == 'PENDING' %}bg-warning-100 text-warning-700
-                          {% else %}bg-ink-100 text-ink-600{% endif %}">
-                          {{ payment.status }}
-                        </span>
-                      {% else %}
-                        <span class="text-xs text-ink-400">N/A</span>
-                      {% endif %}
-                    </td>
-                    <td class="px-5 py-4">
-                      {% if order.status == 'DISPATCHED' %}
-                        <a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
-                      {% else %}
-                        <a class="text-sm font-medium text-brand-700 hover:text-brand-600" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View</a>
-                      {% endif %}
-                    </td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        {% else %}
-          <div class="mt-4 rounded-xl border border-ink-200/60 bg-white p-10 text-center shadow-soft">
-            <p class="text-ink-500">No deliveries assigned yet.</p>
-          </div>
-        {% endif %}
-      </div>
-    {% endif %}
-  </div>
+  <aside class="sf-permission-strip">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6zM9 12l2 2 4-5"/></svg>
+    <div><strong>{{ user.role|capitalize }} access boundary</strong><p>Only owned or assigned records are included. The backend still revalidates every protected mutation.</p></div>
+  </aside>
+</main>
 {% endblock %}

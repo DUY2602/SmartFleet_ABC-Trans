@@ -5,7 +5,8 @@
 ## Role & Purpose
 
 The core module provides database dependency wiring, environment configuration, shared enums,
-response helpers, and exception handling. Authentication and authorization are not implemented.
+response helpers, and exception handling. Login is implemented by the auth service; route and
+ownership authorization is enforced in the application and presentation layers for this prototype.
 
 ## Key Components (Expected Files)
 
@@ -21,6 +22,6 @@ response helpers, and exception handling. Authentication and authorization are n
 
 - **Cross-cutting:** configuration, enums, response envelopes, and safe errors are available to all
   area routers.
-- **Area A1:** the order service uses the lazy Supabase dependency and shared status values.
-- **Future areas:** may reuse this foundation, but must add and document their own authentication,
-  authorization, and audit requirements.
+- **Areas A1&ndash;A4:** all services use the lazy Supabase dependency and shared status values.
+- **Authorization:** API role headers and Flask session roles are checked at operation boundaries;
+  production managed identity and RLS remain explicit hardening work.

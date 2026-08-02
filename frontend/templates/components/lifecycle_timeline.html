@@ -1,0 +1,53 @@
+{% macro lifecycle_timeline(stages, title='Order lifecycle') -%}
+<section class="sf-lifecycle" aria-labelledby="sf-lifecycle-title">
+  <div class="sf-lifecycle-head">
+    <div>
+      <h2 id="sf-lifecycle-title">{{ title }}</h2>
+      <p>One connected record across A1–A4. Future stages explain what must happen first.</p>
+    </div>
+    <div class="sf-lifecycle-legend" aria-label="Timeline legend">
+      <span class="is-completed">Completed</span><span class="is-current">Current</span><span class="is-blocked">Blocked</span>
+    </div>
+  </div>
+  <ol class="sf-lifecycle-track">
+    {% for stage in stages %}
+      <li class="is-{{ stage.state }}" aria-current="{{ 'step' if stage.state == 'current' else 'false' }}">
+        <div class="sf-lifecycle-marker" aria-hidden="true">
+          {% if stage.state == 'completed' %}
+            <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>
+          {% elif stage.state == 'current' %}
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></svg>
+          {% else %}
+            <svg viewBox="0 0 24 24"><path d="M8 11V8a4 4 0 0 1 8 0v3M6 11h12v9H6z"/></svg>
+          {% endif %}
+        </div>
+        <div class="sf-lifecycle-copy">
+          <div><strong>{{ stage.label }}</strong><span>{{ stage.state|capitalize }}</span></div>
+          <code>{{ stage.identifier }}</code>
+          <p>{{ stage.detail }}</p>
+          {% if stage.timestamp %}<time datetime="{{ stage.timestamp }}">{{ stage.timestamp|format_datetime }}</time>{% else %}<small>Timestamp not recorded yet</small>{% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+</section>
+{%- endmacro %}
+
+{% macro payment_attempt_ledger(attempts, payment) -%}
+<section class="sf-attempt-ledger" aria-labelledby="attempt-ledger-title">
+  <div>
+    <h3 id="attempt-ledger-title">Payment attempt ledger</h3>
+    <p>The existing gateway simulation permits no more than three attempts.</p>
+  </div>
+  <ol>
+    {% for attempt in attempts %}
+      <li class="is-{{ attempt.state }}">
+        <span>{{ attempt.number }}</span>
+        <strong>Attempt {{ attempt.number }}</strong>
+        <small>{{ attempt.state|replace('_', ' ')|title }}</small>
+      </li>
+    {% endfor %}
+  </ol>
+  {% if payment and payment.updated_at %}<p class="sf-attempt-note">Last payment record update: <time datetime="{{ payment.updated_at }}">{{ payment.updated_at|format_datetime }}</time>. Per-attempt timestamps are not stored by the current schema.</p>{% endif %}
+</section>
+{%- endmacro %}

@@ -1,31 +1,27 @@
-# SmartFleet Frontend Handoff
+# Frontend role overview
 
-## What We Built
-- A polished public logistics landing page for SmartFleet with premium branding, service sections, proof cards, and clear calls to action.
-- Public self-service entry points for customers to create an account and start a shipment booking.
-- Admin-protected order review and operations screens so internal staff can inspect orders without exposing them to visitors.
-- A dedicated admin login screen with CSRF protection and session-based authentication.
+## Public
 
-## Public vs Admin Flow
-- Public visitors can browse the marketing site, create an account, and start booking a shipment.
-- Order listing, review, and operational visibility are gated behind admin login.
-- The booking page remains usable for public demos, while the operations board redirects unauthenticated visitors to the admin login page.
+Visitors can inspect the academic-prototype landing page, register a customer, or sign in. The page
+does not claim real customers, delivery volumes, service levels, support addresses, or banking
+processing.
 
-## Key Files
-- `frontend/templates/home.html` — public landing page and service pitch.
-- `frontend/templates/base.html` — shared layout, navigation, and footer.
-- `frontend/routes.py` — public home page plus admin login/logout.
-- `frontend/order/routes.py` — shipment booking, account signup, and protected order views.
-- `frontend/templates/admin/login.html` — admin sign-in screen.
-- `frontend/templates/order/search.html` — shipment booking form.
-- `frontend/templates/order/orders.html` — protected operations board.
+## Customer
 
-## Notes
-- Tailwind is currently loaded via CDN in `frontend/templates/base.html`.
-- Admin access uses the `ADMIN_PASSWORD` environment variable, with a development default in `.env.example`.
-- The backend fallback and service-role support were kept so the frontend can render even when Supabase is unavailable during local development.
+Customers can view their account and owned orders, create an order, select and process a supported
+payment method, inspect receipt/payment state, and view tracking/POD for their own shipments.
 
-## Next Checks
-- Verify the app in-browser on mobile and desktop widths.
-- Replace the Tailwind CDN with a production build if you want a deploy-ready frontend.
-- If you want true customer auth later, the next step is adding a customer login/session flow separate from admin access.
+## Administrator
+
+Administrators can view all orders, assess orders, confirm COD settlement, select available
+vehicles and drivers, inspect dispatch confirmation, and view operational tracking/POD state.
+
+## Driver
+
+Drivers see only assignments resolved from their `driver_id`. An assigned driver can create a
+tracking stream, add coordinates, update milestones, record POD after delivery, and confirm an
+eligible COD payment.
+
+Authentication uses the FastAPI auth endpoint and a signed Flask session. State changes use CSRF
+tokens. Direct API authentication/RLS, managed identity, rate limiting, and password recovery are
+explicit production-hardening items outside the assignment prototype.

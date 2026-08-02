@@ -48,6 +48,16 @@ def assessment_data(outcome: str, reason: str | None = None) -> dict[str, Any]:
     }
 
 
+def lifecycle_data(order: dict[str, Any], assessment: dict[str, Any] | None = None):
+    return {
+        "order": order,
+        "assessment": assessment,
+        "payment": {"method": None, "payment": None, "receipt": None},
+        "dispatch": {"assignment": None, "vehicle": None, "driver": None, "shipment": None},
+        "tracking": {"shipment": None, "tracking": None, "pod": None},
+    }
+
+
 def valid_order_form() -> dict[str, str]:
     return {
         "customer_id": "1",
@@ -84,7 +94,7 @@ def test_query_customer_id_preselects_option(
 
     assert b"Mekong Foods Distribution" in response.data
     assert b'value="4"' in response.data
-    assert b'selected' in response.data
+    assert b"selected" in response.data
 
 
 def test_branch_backend_failure_disables_form(flask_client, stub_api, customers_result) -> None:
@@ -139,7 +149,9 @@ def test_invalid_numeric_form_does_not_crash_and_preserves_value(
     assert b"not-a-number" in response.data
 
 
-def test_backend_validation_preserves_fields(flask_client, stub_api, branches_result, customers_result) -> None:
+def test_backend_validation_preserves_fields(
+    flask_client, stub_api, branches_result, customers_result
+) -> None:
     details = [{"loc": ["body", "search_criteria", "pickup_location"], "msg": "Must not be blank"}]
     stub_api.queue(
         "POST",
@@ -176,7 +188,7 @@ def test_missing_reference_errors_are_displayed(
 
     assert response.status_code == 404
     assert message.encode() in response.data
-    assert code.encode() in response.data
+    assert code.encode() not in response.data
 
 
 def test_created_page_has_post_assessment_action(flask_client, stub_api) -> None:
@@ -210,7 +222,8 @@ def test_assessment_failure_is_rendered_safely(flask_client, stub_api) -> None:
     response = flask_client.post("/orders/1/assess")
 
     assert response.status_code == 409
-    assert b"ORDER_NOT_ASSESSABLE" in response.data
+    assert b"Order is not assessable" in response.data
+    assert b"ORDER_NOT_ASSESSABLE" not in response.data
 
 
 @pytest.mark.parametrize(
@@ -229,9 +242,10 @@ def test_assessment_result_presentations(
         "REJECTED": "REJECTED",
         "CLARIFICATION": "PENDING_CLARIFICATION",
     }[outcome]
-    stub_api.queue("GET", "/api/v1/orders/1", success(order_data(status=status)))
     stub_api.queue(
-        "GET", "/api/v1/orders/1/assessment", success(assessment_data(outcome, reason))
+        "GET",
+        "/api/v1/order-lifecycles/1",
+        success(lifecycle_data(order_data(status=status), assessment_data(outcome, reason))),
     )
 
     response = flask_client.get("/orders/1/assessment")
@@ -241,11 +255,10 @@ def test_assessment_result_presentations(
 
 
 def test_missing_assessment_shows_post_action(flask_client, stub_api) -> None:
-    stub_api.queue("GET", "/api/v1/orders/1", success(order_data()))
     stub_api.queue(
         "GET",
-        "/api/v1/orders/1/assessment",
-        failure(404, "ASSESSMENT_NOT_FOUND", "Assessment not found"),
+        "/api/v1/order-lifecycles/1",
+        success(lifecycle_data(order_data())),
     )
 
     response = flask_client.get("/orders/1/assessment")
@@ -309,7 +322,8 @@ def test_backend_unavailable_does_not_expose_exception_text(
 
     assert response.status_code == 503
     assert b"private host detail" not in response.data
-    assert b"BACKEND_UNAVAILABLE" in response.data
+    assert b"backend service is currently unavailable" in response.data
+    assert b"BACKEND_UNAVAILABLE" not in response.data
 
 
 def test_order_form_has_accessible_labels_and_works_without_javascript(
@@ -333,7 +347,9 @@ def test_order_form_has_accessible_labels_and_works_without_javascript(
     assert b"Create order" in response.data
 
 
-def test_recent_orders_never_exposes_complete_action(flask_client, stub_api, customers_result) -> None:
+def test_recent_orders_never_exposes_complete_action(
+    flask_client, stub_api, customers_result
+) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/orders",

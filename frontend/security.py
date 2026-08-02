@@ -3,8 +3,6 @@ import secrets
 
 from flask import current_app, request, session
 
-_ADMIN_PASSWORD_CACHE: str | None = None
-
 
 def get_csrf_token() -> str:
     token = session.get("_csrf_token")
@@ -47,7 +45,9 @@ def is_admin() -> bool:
     return session.get("user_role") == "admin"
 
 
-def login_user(user_id: int, name: str, role: str = "customer", driver_id: int | None = None) -> None:
+def login_user(
+    user_id: int, name: str, role: str = "customer", driver_id: int | None = None
+) -> None:
     session["user_id"] = user_id
     session["user_name"] = name
     session["user_role"] = role

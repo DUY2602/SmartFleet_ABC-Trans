@@ -25,7 +25,7 @@ class PaymentMethodResponse(BaseModel):
 class PaymentCreateRequest(BaseModel):
     order_id: int = Field(gt=0)
     method_id: int = Field(gt=0)
-    amount: Decimal = Field(ge=0)
+    amount: Decimal = Field(gt=0)
     status: PaymentStatus
 
 
@@ -78,4 +78,3 @@ __all__ = [
     "ReceiptCreateRequest",
     "ReceiptResponse",
 ]
-

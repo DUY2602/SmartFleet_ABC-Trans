@@ -1,67 +1,120 @@
 {% extends "base.html" %}
-{% block title %}Process payment{% endblock %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% from "components/lifecycle_timeline.html" import lifecycle_timeline, payment_attempt_ledger %}
+{% from "components/order_summary.html" import order_summary %}
+{% block title %}Process payment — SmartFleet{% endblock %}
 
 {% block content %}
-  <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-    <div>
-      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Payment</p>
-      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Process payment</h1>
-      <p class="mt-3 text-sm leading-7 text-ink-600">Order <strong>#{{ order.order_id }}</strong> &mdash; {{ method.method_type }}</p>
-    </div>
+  {{ shipment_stage_rail(order=order, payment=payment, active='a2', compact=true) }}
+  <main class="sf-task-page">
+    <header class="sf-page-heading">
+      <div>
+        <span>A2 · Payment</span>
+        <h1>Process payment</h1>
+        <p>Record settlement for <code>{{ ('PAY-' ~ payment.payment_id) if payment else ('ORD-' ~ order.order_id) }}</code> using the {{ method.method_type|method_label|lower }} method already configured for this order.</p>
+      </div>
+      <div class="sf-page-actions">
+        <a class="sf-dark-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Back to order</a>
+      </div>
+    </header>
 
-    <div class="mt-8 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
-      {% if api_error %}
-        <div class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
-          <strong class="block">Error</strong>
-          <p class="mt-1">{{ api_error_message }}</p>
-          <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code }}</small>
-        </div>
-      {% endif %}
+    <div class="sf-task-split">
+      <section class="sf-task-main">
+        {% if api_error %}
+          <div class="sf-form-alert" role="alert">
+            <strong>Payment could not be recorded</strong>
+            <span>{{ api_error_message }}</span>
+            <a class="sf-refresh-link" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Reload payment state</a>
+          </div>
+        {% endif %}
 
-      {% if payment %}
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900" role="alert">
-          Payment already recorded (<strong>{{ payment.status }}</strong>).
-        </div>
-        <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
-      {% else %}
-        <div class="mb-6 grid gap-4 rounded-2xl border border-ink-200 bg-ink-100 p-4 sm:grid-cols-4">
-          <div>
-            <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Method</small>
-            <p class="mt-1 font-semibold text-ink-950">{{ method.method_type }}</p>
+        {% if payment and payment.status == 'PAID' %}
+          <div class="sf-outcome is-success" role="status">
+            <div>
+              <span class="sf-data-label">Settled</span>
+              <strong>Payment processed successfully</strong>
+              <p>The order can now continue to A3 dispatch.</p>
+            </div>
+            <a class="sf-signal-action" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
           </div>
-          <div>
-            <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Pickup</small>
-            <p class="mt-1 font-semibold text-ink-950">{{ order.search_criteria_snapshot.pickup_location }}</p>
+        {% elif payment and payment.status == 'PENDING' %}
+          <div class="sf-outcome is-deferred" role="status">
+            <div>
+              <span class="sf-data-label">Deferred settlement</span>
+              <strong>{{ method.method_type|method_label }} payment is pending</strong>
+              <p>This method settles later, so the order may still continue to dispatch.</p>
+            </div>
+            <a class="sf-dark-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Return to order</a>
           </div>
-          <div>
-            <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Dropoff</small>
-            <p class="mt-1 font-semibold text-ink-950">{{ order.search_criteria_snapshot.dropoff_location }}</p>
+        {% elif payment and payment.status == 'FAILED' and payment.attempt_count >= 3 %}
+          <div class="sf-outcome is-terminal" role="alert">
+            <div>
+              <span class="sf-data-label">Terminal failure</span>
+              <strong>Three gateway attempts have failed</strong>
+              <p>The order has been rejected and no further attempt is available.</p>
+            </div>
+            <a class="sf-dark-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Return to order</a>
           </div>
-          <div>
-            <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Assessed price</small>
-            <p class="mt-1 font-semibold text-ink-950">${{ assessed_amount|round(2) if assessed_amount else '—' }}</p>
-          </div>
-        </div>
+        {% else %}
+          {% if payment and payment.status == 'FAILED' %}
+            <div class="sf-form-alert" role="alert">
+              <strong>Gateway attempt {{ payment.attempt_count }} of 3 failed</strong>
+              <span>Correct the simulated issue and retry. {{ 3 - payment.attempt_count }} attempt(s) remain.</span>
+            </div>
+          {% endif %}
 
-        <form method="post" class="grid gap-6">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <input type="hidden" name="amount" value="{{ assessed_amount if assessed_amount else '' }}">
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="amount">Amount to pay</label>
-            <div class="relative">
-              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-ink-600">$</span>
-              <input class="w-full rounded-2xl border border-ink-200 bg-ink-50 px-4 py-3 pl-8 text-ink-950 outline-none" id="amount" name="amount_display" type="text" readonly value="{{ '$%.2f'|format(assessed_amount) if assessed_amount else 'Not yet assessed' }}">
-              {% if not assessed_amount %}
-                <p class="mt-1 text-xs text-amber-600">This order has not been priced yet. Please contact operations.</p>
+          <form method="post" class="sf-payment-form js-protected-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="amount" value="{{ assessed_amount if assessed_amount else '' }}">
+
+            <div class="sf-amount-field">
+              <label for="amount">Amount to pay</label>
+              <input class="sf-field" id="amount" name="amount_display" type="text" readonly
+                     value="{{ '$%.2f'|format(assessed_amount) if assessed_amount else 'Not yet assessed' }}">
+              {% if assessed_amount %}
+                <small>Taken from the A1 assessment; this value cannot be edited here.</small>
+              {% else %}
+                <small class="is-warning">This order has not been priced yet. Contact operations before continuing.</small>
               {% endif %}
             </div>
-          </div>
-          <div class="flex items-center gap-3">
-            <button class="inline-flex rounded-full bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit" {% if not assessed_amount %}disabled{% endif %}>Record payment</button>
-            <a class="rounded-full px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Cancel</a>
-          </div>
-        </form>
-      {% endif %}
+
+            {% if method.method_type == 'GATEWAY' %}
+              <label class="sf-simulate-toggle">
+                <input name="simulate_failure" type="checkbox" value="yes">
+                <span>
+                  <strong>Simulate gateway failure</strong>
+                  <small>Demonstration control for the bounded three-attempt retry rule.</small>
+                </span>
+              </label>
+            {% endif %}
+
+            <div class="sf-form-actions">
+              <button class="sf-signal-action" type="submit" {% if not assessed_amount %}disabled{% endif %}>
+                {{ 'Retry payment' if payment and payment.status == 'FAILED' else 'Process payment' }}
+              </button>
+              <a class="sf-quiet-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Cancel</a>
+            </div>
+          </form>
+        {% endif %}
+
+        {% if method.method_type == 'GATEWAY' %}
+          {{ payment_attempt_ledger(payment_attempts, payment) }}
+        {% endif %}
+      </section>
+
+      {#
+        Older records were assessed before pricing was stored, so the recorded payment
+        amount is the next best truth for what this shipment costs.
+      #}
+      {% set summary_amount = assessed_amount if assessed_amount is not none else (payment.amount if payment else None) %}
+      {{ order_summary(
+           order,
+           amount=summary_amount,
+           amount_label=('Assessed price' if assessed_amount is not none else 'Recorded amount'),
+           method=method
+         ) }}
     </div>
-  </div>
+
+    {{ lifecycle_timeline(timeline, 'Payment in the connected lifecycle') }}
+  </main>
 {% endblock %}

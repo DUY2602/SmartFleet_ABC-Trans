@@ -1,49 +1,53 @@
 {% extends "base.html" %}
-{% block title %}Register{% endblock %}
-
+{% block title %}Create customer account — SmartFleet{% endblock %}
 {% block content %}
-  <div class="flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
-    <div class="w-full max-w-lg">
-      <div class="rounded-[2rem] border border-white/70 bg-white p-8 shadow-sm sm:p-10">
-        <div class="text-center">
-          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-800 text-white shadow-glow">
-            <span class="text-lg font-extrabold tracking-[0.18em]">SF</span>
-          </div>
-          <h1 class="mt-4 font-display text-2xl font-bold tracking-tight text-ink-950">Create your account</h1>
-          <p class="mt-2 text-sm text-ink-600">Join SmartFleet Logistics</p>
-        </div>
-
-        <form method="post" class="mt-8 grid gap-5 js-protected-form" novalidate>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="name">Full name</label>
-            <input class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="name" name="name" type="text" required placeholder="Nguyen Van A" value="{{ form_values.get('name', '') }}">
-            {% if field_errors.get('name') %}
-              <p class="text-xs font-medium text-rose-600">{{ field_errors.name[0] }}</p>
-            {% endif %}
-          </div>
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="email">Email</label>
-            <input class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="email" name="email" type="email" required placeholder="you@company.vn" value="{{ form_values.get('email', '') }}">
-            {% if field_errors.get('email') %}
-              <p class="text-xs font-medium text-rose-600">{{ field_errors.email[0] }}</p>
-            {% endif %}
-          </div>
-
-          <div class="rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
-            We'll send you a confirmation email. After confirming, choose your password.
-          </div>
-
-          <button class="inline-flex w-full items-center justify-center rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Create account</button>
-        </form>
-
-        <p class="mt-6 text-center text-sm text-ink-600">
-          Already have an account?
-          <a class="font-semibold text-brand-800 hover:underline" href="{{ url_for('auth.login') }}">Sign in</a>
-        </p>
+<section class="sf-auth-shell">
+  <div class="sf-auth-story">
+    <div>
+      <h1>Start at A1. Keep every stage connected.</h1>
+      <p>Create a customer account to place a delivery request, correct validation issues, choose payment and follow the shipment through delivery.</p>
+    </div>
+    <ol>
+      <li class="is-active"><span>A1</span><strong>Create account &amp; order</strong></li>
+      <li><span>A2</span><strong>Choose payment</strong></li>
+      <li><span>A3</span><strong>Admin dispatches</strong></li>
+      <li><span>A4</span><strong>Follow delivery</strong></li>
+    </ol>
+    <small>Administrator and driver accounts are provisioned by operations.</small>
+  </div>
+  <div class="sf-auth-form-wrap">
+    <div class="sf-auth-form">
+      <div class="sf-auth-form-head">
+        <h2>Create your account</h2>
+        <p>Your details are used to own and protect your delivery requests.</p>
       </div>
+      {% if field_errors.get('_form') %}
+        <div class="sf-form-alert" role="alert">
+          <strong>Account could not be created</strong>
+          {% for message in field_errors.get('_form', []) %}<span>{{ message }}</span>{% endfor %}
+        </div>
+      {% endif %}
+      <form method="post" class="mt-7 grid gap-5 js-protected-form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label class="sf-field-label" for="name">Full name</label>
+          <input class="sf-field{% if field_errors.get('name') %} is-invalid{% endif %}" id="name" name="name" type="text" required autocomplete="name" placeholder="Nguyen Van A" value="{{ form_values.get('name', '') }}" aria-describedby="name-errors">
+          {% if field_errors.get('name') %}<div id="name-errors" class="sf-field-error">{% for message in field_errors.get('name', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+        </div>
+        <div>
+          <label class="sf-field-label" for="email">Email</label>
+          <input class="sf-field{% if field_errors.get('email') %} is-invalid{% endif %}" id="email" name="email" type="email" required autocomplete="email" placeholder="you@company.vn" value="{{ form_values.get('email', '') }}" aria-describedby="email-errors">
+          {% if field_errors.get('email') %}<div id="email-errors" class="sf-field-error">{% for message in field_errors.get('email', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+        </div>
+        <div>
+          <label class="sf-field-label" for="password">Password</label>
+          <input class="sf-field{% if field_errors.get('password') %} is-invalid{% endif %}" id="password" name="password" type="password" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters" aria-describedby="password-errors">
+          {% if field_errors.get('password') %}<div id="password-errors" class="sf-field-error">{% for message in field_errors.get('password', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+        </div>
+        <button class="sf-auth-submit" type="submit">Create customer account <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="mt-6 text-sm text-ink-600">Already registered? <a class="font-semibold text-accent-700 hover:underline" href="{{ url_for('auth.login') }}">Sign in</a></p>
     </div>
   </div>
+</section>
 {% endblock %}

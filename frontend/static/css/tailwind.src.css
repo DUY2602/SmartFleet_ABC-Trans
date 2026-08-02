@@ -1,52 +1,58 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-950: #0c1425;
-  --color-brand-900: #101d32;
-  --color-brand-800: #1e3a5f;
-  --color-brand-700: #1d4ed8;
-  --color-brand-600: #2563eb;
-  --color-brand-500: #3b82f6;
-  --color-brand-400: #60a5fa;
-  --color-brand-300: #93c5fd;
-  --color-brand-200: #dbeafe;
-  --color-brand-100: #eff6ff;
-  --color-brand-50: #f8faff;
+  --color-brand-950: #070d11;
+  --color-brand-900: #0b1217;
+  --color-brand-800: #121c22;
+  --color-brand-700: #233039;
+  --color-brand-600: #35444d;
+  --color-brand-500: #53616a;
+  --color-brand-400: #7c898e;
+  --color-brand-300: #aeb7b8;
+  --color-brand-200: #d9ddda;
+  --color-brand-100: #eceee9;
+  --color-brand-50: #f7f6f0;
 
-  --color-accent-700: #b45309;
-  --color-accent-600: #d97706;
-  --color-accent-500: #f59e0b;
-  --color-accent-200: #fde68a;
-  --color-accent-100: #fffbeb;
+  --color-accent-700: #b93400;
+  --color-accent-600: #dc4300;
+  --color-accent-500: #ff5a12;
+  --color-accent-200: #ffd0b8;
+  --color-accent-100: #fff0e7;
 
-  --color-ink-950: #0f172a;
-  --color-ink-900: #1e293b;
-  --color-ink-800: #334155;
-  --color-ink-700: #475569;
-  --color-ink-600: #64748b;
-  --color-ink-500: #94a3b8;
-  --color-ink-400: #cbd5e1;
-  --color-ink-300: #d1d5db;
-  --color-ink-200: #e2e8f0;
-  --color-ink-100: #f1f5f9;
-  --color-ink-50: #f8fafc;
+  --color-signal-700: #697400;
+  --color-signal-600: #94a000;
+  --color-signal-500: #dce622;
+  --color-signal-300: #edf25f;
+  --color-signal-100: #f8fac7;
 
-  --color-success-500: #22c55e;
-  --color-success-100: #dcfce7;
-  --color-warning-500: #eab308;
-  --color-warning-100: #fef9c3;
-  --color-danger-500: #ef4444;
-  --color-danger-100: #fee2e2;
+  --color-ink-950: #0a1014;
+  --color-ink-900: #11191e;
+  --color-ink-800: #263138;
+  --color-ink-700: #3d4a51;
+  --color-ink-600: #59666c;
+  --color-ink-500: #788489;
+  --color-ink-400: #a1aaa9;
+  --color-ink-300: #c2c8c5;
+  --color-ink-200: #d9dcd6;
+  --color-ink-100: #eaeae4;
+  --color-ink-50: #f4f2e9;
 
-  --font-display: Inter, system-ui, sans-serif;
-  --font-body: Inter, system-ui, sans-serif;
+  --color-success-500: #6f8300;
+  --color-success-100: #f3f8c2;
+  --color-warning-500: #d97706;
+  --color-warning-100: #fff3d6;
+  --color-danger-500: #c62e2e;
+  --color-danger-100: #fee8e5;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-body: "Source Sans 3", ui-sans-serif, system-ui, sans-serif;
   --font-mono: JetBrains Mono, monospace;
 
-  --shadow-soft: 0 1px 3px 0 rgba(0,0,0,0.06), 0 1px 2px -1px rgba(0,0,0,0.06);
-  --shadow-card: 0 4px 6px -1px rgba(0,0,0,0.06), 0 2px 4px -2px rgba(0,0,0,0.05);
-  --shadow-elevated: 0 10px 15px -3px rgba(0,0,0,0.08), 0 4px 6px -4px rgba(0,0,0,0.04);
-  --shadow-glow: 0 0 30px rgba(37,99,235,0.12);
-  --shadow-glow-lg: 0 0 60px rgba(37,99,235,0.15);
+  --shadow-soft: 0 5px 16px -10px rgba(7,13,17,0.38);
+  --shadow-card: 0 12px 28px -18px rgba(7,13,17,0.5);
+  --shadow-elevated: 0 24px 48px -24px rgba(7,13,17,0.52);
+  --shadow-glow: 0 10px 26px -16px rgba(255,90,18,0.45);
+  --shadow-glow-lg: 0 20px 48px -24px rgba(255,90,18,0.5);
 
   --animate-fade-in: fadeIn 0.5s ease-out;
   --animate-slide-up: slideUp 0.5s ease-out;

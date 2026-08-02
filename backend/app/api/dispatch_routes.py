@@ -10,6 +10,7 @@ from backend.app.schemas.dispatch_schema import (
     AvailableVehiclesData,
     DispatchAssignmentResponse,
     DispatchCreateRequest,
+    DispatchResourceIntelligenceData,
     DriverResponse,
     VehicleResponse,
 )
@@ -20,6 +21,7 @@ router = APIRouter()
 SupabaseDependency = Annotated[Client, Depends(get_supabase_client)]
 PositiveOrderId = Annotated[int, Path(gt=0)]
 PositiveBranchIdQuery = Annotated[int, Query(gt=0)]
+PositiveOrderIdQuery = Annotated[int, Query(gt=0)]
 
 
 @router.post(
@@ -69,6 +71,21 @@ def list_available_drivers(
         drivers=[DriverResponse.model_validate(d.model_dump()) for d in drivers]
     )
     return success_response(data, "Available drivers retrieved successfully")
+
+
+@router.get(
+    "/dispatches/resource-intelligence",
+    response_model=ApiResponse[DispatchResourceIntelligenceData],
+    tags=["Dispatches"],
+    summary="Explain vehicle and driver eligibility for an order",
+)
+def get_resource_intelligence(
+    order_id: PositiveOrderIdQuery, client: SupabaseDependency
+) -> ApiResponse[DispatchResourceIntelligenceData]:
+    data = DispatchResourceIntelligenceData.model_validate(
+        dispatch_service.DispatchService.get_resource_intelligence(client, order_id)
+    )
+    return success_response(data, "Dispatch resource intelligence retrieved successfully")
 
 
 @router.get(

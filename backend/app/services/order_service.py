@@ -6,7 +6,7 @@ from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from backend.app.core.enums import AssessmentOutcome, OrderStatus, VehicleStatus
+from backend.app.core.enums import AssessmentOutcome, DriverStatus, OrderStatus, VehicleStatus
 from backend.app.core.exceptions import BusinessError
 from backend.app.models.order import Branch, Customer, Order, OrderAssessment
 from backend.app.schemas.order_schema import CustomerCreateRequest, OrderCreateRequest
@@ -88,9 +88,7 @@ def hash_password(password: str) -> str:
     return hashlib.sha256((_PASSWORD_SALT + password).encode()).hexdigest()
 
 
-def create_customer(
-    client: SupabaseClientProtocol, request: CustomerCreateRequest
-) -> Customer:
+def create_customer(client: SupabaseClientProtocol, request: CustomerCreateRequest) -> Customer:
     payload = {
         "name": request.name,
         "email": request.email,
@@ -122,8 +120,13 @@ def list_branches(client: SupabaseClientProtocol) -> list[Branch]:
 def list_customers(client: SupabaseClientProtocol) -> list[Customer]:
     response = _database_operation(
         "listing customers",
-        lambda: client.table("profiles")
-        .select("*").eq("role", "customer").order("customer_id").execute(),
+        lambda: (
+            client.table("profiles")
+            .select("*")
+            .eq("role", "customer")
+            .order("customer_id")
+            .execute()
+        ),
     )
     rows = _database_operation("decoding customers", lambda: _rows(response))
     return [_validated(Customer, row, "validating customer") for row in rows]
@@ -135,11 +138,31 @@ def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) ->
     if _select_one(client, "branches", "branch_id", request.origin_branch_id) is None:
         raise BusinessError(404, "Branch not found", "BRANCH_NOT_FOUND")
 
+    corrected_from_id = request.search_criteria.corrected_from_order_id
+    if corrected_from_id is not None:
+        original_row = _select_one(client, "orders", "order_id", corrected_from_id)
+        if original_row is None:
+            raise BusinessError(404, "Original order not found", "ORIGINAL_ORDER_NOT_FOUND")
+        if original_row.get("customer_id") != request.customer_id:
+            raise BusinessError(
+                403,
+                "The corrected request must belong to the original customer",
+                "CORRECTION_CUSTOMER_MISMATCH",
+            )
+        if original_row.get("status") != OrderStatus.PENDING_CLARIFICATION.value:
+            raise BusinessError(
+                409,
+                "Only an order requiring clarification can be corrected",
+                "ORDER_NOT_AWAITING_CLARIFICATION",
+            )
+
     snapshot = request.search_criteria.model_dump(mode="json")
+    if snapshot.get("corrected_from_order_id") is None:
+        snapshot.pop("corrected_from_order_id", None)
     payload = {
         "customer_id": request.customer_id,
         "origin_branch_id": request.origin_branch_id,
-        "status": OrderStatus.APPROVED_PENDING_PAYMENT.value,
+        "status": OrderStatus.PENDING_APPROVAL.value,
         "search_criteria_snapshot": snapshot,
     }
     response = _database_operation(
@@ -178,9 +201,7 @@ def list_orders(
     return sorted(orders, key=lambda order: (order.created_at, order.order_id), reverse=True)
 
 
-def calculate_price(
-    weight_kg: float, volume_m3: float, service_type: str | None
-) -> Decimal:
+def calculate_price(weight_kg: float, volume_m3: float, service_type: str | None) -> Decimal:
     base_fee = Decimal("10.00")
     weight_fee = Decimal(str(weight_kg)) * Decimal("0.50")
     volume_fee = Decimal(str(volume_m3)) * Decimal("5.00")
@@ -216,28 +237,49 @@ def assess_order(
     else:
         vehicle_response = _database_operation(
             "reading available vehicle capacity",
-            lambda: client.table("vehicles")
-            .select("capacity_volume")
-            .eq("branch_id", order.origin_branch_id)
-            .eq("status", VehicleStatus.AVAILABLE.value)
-            .execute(),
+            lambda: (
+                client.table("vehicles")
+                .select("capacity_volume")
+                .eq("branch_id", order.origin_branch_id)
+                .eq("status", VehicleStatus.AVAILABLE.value)
+                .execute()
+            ),
         )
         vehicle_rows = _database_operation(
             "decoding available vehicle capacity", lambda: _rows(vehicle_response)
         )
+
+        driver_response = _database_operation(
+            "reading available drivers",
+            lambda: (
+                client.table("drivers")
+                .select("driver_id")
+                .eq("branch_id", order.origin_branch_id)
+                .eq("status", DriverStatus.AVAILABLE.value)
+                .execute()
+            ),
+        )
+        driver_rows = _database_operation(
+            "decoding available drivers", lambda: _rows(driver_response)
+        )
+
         try:
-            total_capacity = sum(
+            maximum_capacity = max(
                 (Decimal(str(row["capacity_volume"])) for row in vehicle_rows),
-                start=Decimal("0"),
+                default=Decimal("0"),
             )
             requested_volume = Decimal(str(order.search_criteria_snapshot["volume_m3"]))
         except (InvalidOperation, KeyError, TypeError, ValueError) as exc:
             logger.exception("Invalid order or vehicle capacity data during assessment")
             raise BusinessError(500, "A database operation failed", "DATABASE_ERROR") from exc
 
-        if requested_volume > total_capacity:
+        if requested_volume > maximum_capacity:
             outcome = AssessmentOutcome.REJECTED
             reason = "Insufficient vehicle capacity"
+            resulting_status = OrderStatus.REJECTED
+        elif not driver_rows:
+            outcome = AssessmentOutcome.REJECTED
+            reason = "No available drivers at the origin branch"
             resulting_status = OrderStatus.REJECTED
         else:
             outcome = AssessmentOutcome.APPROVED
@@ -245,9 +287,7 @@ def assess_order(
             resulting_status = OrderStatus.APPROVED_PENDING_PAYMENT
             weight_kg = order.search_criteria_snapshot.get("weight_kg", 0)
             volume_m3 = order.search_criteria_snapshot.get("volume_m3", 0)
-            estimated_price = calculate_price(
-                float(weight_kg), float(volume_m3), service_type
-            )
+            estimated_price = calculate_price(float(weight_kg), float(volume_m3), service_type)
 
     rpc_response = _database_operation(
         "recording order assessment",
@@ -293,11 +333,13 @@ def get_assessment(client: SupabaseClientProtocol, order_id: int) -> OrderAssess
     get_order(client, order_id)
     response = _database_operation(
         "reading order assessment",
-        lambda: client.table("order_assessments")
-        .select("*")
-        .eq("order_id", order_id)
-        .limit(1)
-        .execute(),
+        lambda: (
+            client.table("order_assessments")
+            .select("*")
+            .eq("order_id", order_id)
+            .limit(1)
+            .execute()
+        ),
     )
     rows = _database_operation("decoding order assessment", lambda: _rows(response))
     if not rows:

@@ -6,12 +6,10 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from backend.app.core.enums import (
     AccountClass,
     AssessmentOutcome,
-    DriverStatus,
     MethodType,
     OrderStatus,
     PaymentStatus,
     ShipmentMilestone,
-    VehicleStatus,
 )
 
 SUPPORTED_SERVICE_TYPES = {"STANDARD", "EXPRESS"}
@@ -84,6 +82,7 @@ class SearchCriteriaRequest(BaseModel):
     volume_m3: float = Field(gt=0)
     service_type: str | None = None
     goods_type: str | None = None
+    corrected_from_order_id: int | None = Field(default=None, gt=0)
 
     @field_validator("goods_type")
     @classmethod

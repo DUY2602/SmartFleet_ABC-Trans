@@ -1,11 +1,18 @@
 import pytest
 
-from backend.app.core.enums import ShipmentMilestone
+from backend.app.core.enums import (
+    DriverStatus,
+    OrderStatus,
+    ShipmentMilestone,
+    VehicleStatus,
+)
 from backend.app.core.exceptions import BusinessError
+from backend.app.schemas.dispatch_schema import DispatchCreateRequest
 from backend.app.schemas.tracking_schema import (
     ProofOfDeliveryCreateRequest,
     TrackingPointCreateRequest,
 )
+from backend.app.services.dispatch_service import DispatchService
 from backend.app.services.tracking_service import TrackingService
 
 
@@ -85,16 +92,18 @@ class TestGetTrackingByShipment:
 
 class TestUpdateMilestone:
     def test_allows_valid_transition(self, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=50, order_id=1, assignment_id=1, milestone="PICKED_UP")
-
-        result = TrackingService.update_milestone(
-            fake_supabase, 50, ShipmentMilestone.IN_TRANSIT
+        fake_supabase.add_shipment(
+            shipment_id=50, order_id=1, assignment_id=1, milestone="PICKED_UP"
         )
+
+        result = TrackingService.update_milestone(fake_supabase, 50, ShipmentMilestone.IN_TRANSIT)
 
         assert result["current_milestone"] == "IN_TRANSIT"
 
     def test_rejects_invalid_transition(self, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=60, order_id=1, assignment_id=1, milestone="PICKED_UP")
+        fake_supabase.add_shipment(
+            shipment_id=60, order_id=1, assignment_id=1, milestone="PICKED_UP"
+        )
 
         try:
             TrackingService.update_milestone(fake_supabase, 60, ShipmentMilestone.DELIVERED)
@@ -104,7 +113,9 @@ class TestUpdateMilestone:
             assert exc.error_code == "INVALID_MILESTONE_TRANSITION"
 
     def test_allows_delivery_failed_from_any_state(self, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=70, order_id=1, assignment_id=1, milestone="IN_TRANSIT")
+        fake_supabase.add_shipment(
+            shipment_id=70, order_id=1, assignment_id=1, milestone="IN_TRANSIT"
+        )
 
         result = TrackingService.update_milestone(
             fake_supabase, 70, ShipmentMilestone.DELIVERY_FAILED
@@ -120,11 +131,39 @@ class TestUpdateMilestone:
             assert exc.status_code == 404
             assert exc.error_code == "SHIPMENT_NOT_FOUND"
 
+    def test_terminal_milestone_releases_vehicle_and_driver(self, fake_supabase):
+        fake_supabase.add_order(
+            order_id=71,
+            status=OrderStatus.CONFIRMED_FOR_DISPATCH.value,
+        )
+        _, shipment = DispatchService.create_dispatch_assignment(
+            fake_supabase,
+            DispatchCreateRequest(order_id=71, vehicle_id=1, driver_id=1),
+        )
+        TrackingService.update_milestone(
+            fake_supabase,
+            shipment.shipment_id,
+            ShipmentMilestone.IN_TRANSIT,
+        )
+
+        TrackingService.update_milestone(
+            fake_supabase,
+            shipment.shipment_id,
+            ShipmentMilestone.DELIVERED,
+        )
+
+        vehicle = DispatchService.get_vehicle(fake_supabase, 1)
+        driver = DispatchService.get_driver(fake_supabase, 1)
+        assert vehicle.status == VehicleStatus.AVAILABLE
+        assert driver.status == DriverStatus.AVAILABLE
+
 
 class TestCreatePod:
     def test_creates_pod_for_delivered_shipment(self, fake_supabase):
         fake_supabase.add_order(order_id=100, status="DISPATCHED")
-        fake_supabase.add_shipment(shipment_id=80, order_id=100, assignment_id=1, milestone="DELIVERED")
+        fake_supabase.add_shipment(
+            shipment_id=80, order_id=100, assignment_id=1, milestone="DELIVERED"
+        )
         request = ProofOfDeliveryCreateRequest(
             recipient_signature="Nguyen Van A",
             photo_evidence_url="https://example.com/photo.jpg",
@@ -136,7 +175,9 @@ class TestCreatePod:
         assert pod.recipient_signature == "Nguyen Van A"
 
     def test_raises_409_when_shipment_not_delivered(self, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=90, order_id=1, assignment_id=1, milestone="IN_TRANSIT")
+        fake_supabase.add_shipment(
+            shipment_id=90, order_id=1, assignment_id=1, milestone="IN_TRANSIT"
+        )
         request = ProofOfDeliveryCreateRequest(
             recipient_signature="Nguyen Van A",
             photo_evidence_url="https://example.com/photo.jpg",
@@ -150,7 +191,9 @@ class TestCreatePod:
             assert exc.error_code == "SHIPMENT_NOT_DELIVERED"
 
     def test_raises_409_when_pod_already_exists(self, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=95, order_id=1, assignment_id=1, milestone="DELIVERED")
+        fake_supabase.add_shipment(
+            shipment_id=95, order_id=1, assignment_id=1, milestone="DELIVERED"
+        )
         fake_supabase.add_pod(shipment_id=95)
         request = ProofOfDeliveryCreateRequest(
             recipient_signature="Nguyen Van A",

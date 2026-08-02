@@ -17,8 +17,11 @@ def test_empty_insert_result_becomes_safe_database_error() -> None:
     client = FakeSupabase()
     client.table_response_overrides["profiles"] = []
     request = CustomerCreateRequest(
-        name="Audit Customer", email="audit@example.vn", password="password",
-        account_class="INDIVIDUAL", credit_limit=0,
+        name="Audit Customer",
+        email="audit@example.vn",
+        password="password",
+        account_class="INDIVIDUAL",
+        credit_limit=0,
     )
 
     with pytest.raises(BusinessError) as error:
@@ -81,10 +84,16 @@ def test_openapi_keeps_area_a1_response_schemas() -> None:
 
     for path, method in expected_operations:
         operation = schema["paths"][path][method]
-        success_code = "201" if method == "post" and path in {
-            "/api/v1/customers",
-            "/api/v1/orders",
-        } else "200"
+        success_code = (
+            "201"
+            if method == "post"
+            and path
+            in {
+                "/api/v1/customers",
+                "/api/v1/orders",
+            }
+            else "200"
+        )
         content = operation["responses"][success_code]["content"]
         assert "schema" in content["application/json"]
 

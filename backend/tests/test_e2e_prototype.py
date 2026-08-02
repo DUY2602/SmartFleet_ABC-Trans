@@ -1,7 +1,3 @@
-from datetime import UTC, datetime, timedelta
-
-import pytest
-
 from backend.app.core.enums import (
     AccountClass,
     MethodType,
@@ -35,7 +31,9 @@ def test_e2e_full_flow(fake_supabase):
 
     # ── 1. Create a customer ──
     req = CustomerCreateRequest(
-        name="E2E Test User", email="e2e@test.vn", password="password",
+        name="E2E Test User",
+        email="e2e@test.vn",
+        password="password",
         account_class=AccountClass.INDIVIDUAL,
     )
     customer = order_service.create_customer(client, req)
@@ -55,25 +53,29 @@ def test_e2e_full_flow(fake_supabase):
         ),
     )
     order = order_service.create_order(client, order_req)
-    assert order.status == OrderStatus.APPROVED_PENDING_PAYMENT
+    assert order.status == OrderStatus.PENDING_APPROVAL
     order_id = order.order_id
     print(f"[2] Order created: #{order_id} (status={order.status.value})")
 
     # ── 3. Get order by id ──
     fetched = order_service.get_order(client, order_id)
     assert fetched.order_id == order_id
-    assert fetched.status == OrderStatus.APPROVED_PENDING_PAYMENT
+    assert fetched.status == OrderStatus.PENDING_APPROVAL
     print(f"[3] Order fetched: status={fetched.status.value}")
 
-    # ── 6. Create payment method ──
-    method_req = PaymentMethodCreateRequest(
-        order_id=order_id, method_type=MethodType.COD
-    )
+    # ── 4. Assess and approve the order ──
+    assessment, assessed_status = order_service.assess_order(client, order_id)
+    assert assessment.outcome.value == "APPROVED"
+    assert assessed_status == OrderStatus.APPROVED_PENDING_PAYMENT
+    print(f"[4] Order assessed: status={assessed_status.value}")
+
+    # ── 5. Create payment method ──
+    method_req = PaymentMethodCreateRequest(order_id=order_id, method_type=MethodType.COD)
     method = PaymentService.create_payment_method(client, method_req)
     assert method.method_type == MethodType.COD
-    print(f"[6] Payment method created: #{method.method_id} ({method.method_type.value})")
+    print(f"[5] Payment method created: #{method.method_id} ({method.method_type.value})")
 
-    # ── 7. Create payment ──
+    # ── 6. Create payment ──
     payment_req = PaymentCreateRequest(
         order_id=order_id,
         method_id=method.method_id,
@@ -82,7 +84,7 @@ def test_e2e_full_flow(fake_supabase):
     )
     payment = PaymentService.create_payment(client, payment_req)
     assert payment.status == PaymentStatus.PAID
-    print(f"[7] Payment created: #{payment.payment_id} (status={payment.status.value})")
+    print(f"[6] Payment created: #{payment.payment_id} (status={payment.status.value})")
 
     # ── 8. Create receipt ──
     receipt_req = ReceiptCreateRequest(
@@ -99,13 +101,13 @@ def test_e2e_full_flow(fake_supabase):
     print(f"[9] Order auto-confirmed: status={order_after_payment.status.value}")
 
     # ── 10. Create dispatch assignment ──
-    dispatch_req = DispatchCreateRequest(
-        order_id=order_id, vehicle_id=1, driver_id=1
-    )
+    dispatch_req = DispatchCreateRequest(order_id=order_id, vehicle_id=1, driver_id=1)
     assignment, shipment = DispatchService.create_dispatch_assignment(client, dispatch_req)
     assert assignment.order_id == order_id
     assert shipment.current_milestone == ShipmentMilestone.PICKED_UP
-    print(f"[10] Dispatch: assignment #{assignment.assignment_id}, shipment #{shipment.shipment_id}")
+    print(
+        f"[10] Dispatch: assignment #{assignment.assignment_id}, shipment #{shipment.shipment_id}"
+    )
 
     # ── 11. Create tracking ──
     tracking = TrackingService.create_tracking(client, shipment.shipment_id)
@@ -127,12 +129,16 @@ def test_e2e_full_flow(fake_supabase):
     print(f"[12] Tracking points added: {len(points_data)} points")
 
     # ── 13. Update shipment milestone to IN_TRANSIT ──
-    updated = TrackingService.update_milestone(client, shipment.shipment_id, ShipmentMilestone.IN_TRANSIT)
+    updated = TrackingService.update_milestone(
+        client, shipment.shipment_id, ShipmentMilestone.IN_TRANSIT
+    )
     assert updated["current_milestone"] == ShipmentMilestone.IN_TRANSIT.value
     print(f"[13] Milestone updated: {updated['current_milestone']}")
 
     # ── 14. Update to DELIVERED ──
-    updated = TrackingService.update_milestone(client, shipment.shipment_id, ShipmentMilestone.DELIVERED)
+    updated = TrackingService.update_milestone(
+        client, shipment.shipment_id, ShipmentMilestone.DELIVERED
+    )
     assert updated["current_milestone"] == ShipmentMilestone.DELIVERED.value
     print(f"[14] Milestone updated: {updated['current_milestone']}")
 
@@ -152,16 +158,20 @@ def test_e2e_full_flow(fake_supabase):
 
     # ── 17. Verify dispatch read (by order_id) ──
     from backend.app.services.dispatch_service import get_dispatch_by_order
+
     dispatch_data = get_dispatch_by_order(client, order_id)
     assert dispatch_data is not None
     assert dispatch_data["assignment"]["order_id"] == order_id
     assert dispatch_data["vehicle"]["vehicle_id"] == 1
     assert dispatch_data["driver"]["driver_id"] == 1
     assert dispatch_data["shipment"]["shipment_id"] == shipment.shipment_id
-    print(f"[17] Dispatch read OK: vehicle={dispatch_data['vehicle']['plate_number']}, driver={dispatch_data['driver']['full_name']}")
+    vehicle_plate = dispatch_data["vehicle"]["plate_number"]
+    driver_name = dispatch_data["driver"]["full_name"]
+    print(f"[17] Dispatch read OK: vehicle={vehicle_plate}, driver={driver_name}")
 
     # ── 18. Verify tracking read (by order_id) ──
     from backend.app.services.tracking_service import get_tracking_by_order
+
     tracking_data = get_tracking_by_order(client, order_id)
     assert tracking_data is not None
     assert tracking_data["shipment"]["order_id"] == order_id

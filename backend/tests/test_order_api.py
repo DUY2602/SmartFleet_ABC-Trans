@@ -25,7 +25,12 @@ def test_customer_creation_returns_201_envelope(
 ) -> None:
     response = api_client.post(
         "/api/v1/customers",
-        json={"name": "  Example Customer  ", "email": "test@example.vn", "password": "password", "account_class": "INDIVIDUAL"},
+        json={
+            "name": "  Example Customer  ",
+            "email": "test@example.vn",
+            "password": "password",
+            "account_class": "INDIVIDUAL",
+        },
     )
 
     assert response.status_code == 201
@@ -66,7 +71,7 @@ def test_valid_order_creation_persists_normalized_fields(
     assert response.status_code == 201
     body = response.json()
     assert body["message"] == "Order created successfully"
-    assert body["data"]["status"] == "APPROVED_PENDING_PAYMENT"
+    assert body["data"]["status"] == "PENDING_APPROVAL"
     assert body["data"]["pickup_location_extracted"] == "District 1, Ho Chi Minh City"
     assert body["data"]["search_criteria_snapshot"] == {
         "pickup_location": "District 1, Ho Chi Minh City",
@@ -76,7 +81,7 @@ def test_valid_order_creation_persists_normalized_fields(
         "service_type": "EXPRESS",
         "goods_type": None,
     }
-    assert fake_supabase.tables["orders"][0]["status"] == "APPROVED_PENDING_PAYMENT"
+    assert fake_supabase.tables["orders"][0]["status"] == "PENDING_APPROVAL"
 
 
 @pytest.mark.parametrize(
@@ -127,15 +132,9 @@ def test_non_positive_path_order_id_is_validation_error(api_client: TestClient) 
 
 
 def seed_list_orders(fake_supabase: FakeSupabase) -> None:
-    fake_supabase.add_order(
-        order_id=1, customer_id=1, status="PENDING_APPROVAL", created_offset=1
-    )
-    fake_supabase.add_order(
-        order_id=2, customer_id=2, status="REJECTED", created_offset=3
-    )
-    fake_supabase.add_order(
-        order_id=3, customer_id=1, status="REJECTED", created_offset=3
-    )
+    fake_supabase.add_order(order_id=1, customer_id=1, status="PENDING_APPROVAL", created_offset=1)
+    fake_supabase.add_order(order_id=2, customer_id=2, status="REJECTED", created_offset=3)
+    fake_supabase.add_order(order_id=3, customer_id=1, status="REJECTED", created_offset=3)
 
 
 def test_list_orders_uses_stable_newest_first_ordering(

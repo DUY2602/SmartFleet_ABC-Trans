@@ -26,7 +26,7 @@ def order_request(service_type: str | None = "STANDARD", volume: float = 8) -> O
 def test_create_order_stores_normalized_snapshot(fake_supabase: FakeSupabase) -> None:
     order = create_order(fake_supabase, order_request(service_type="express"))
 
-    assert order.status == OrderStatus.APPROVED_PENDING_PAYMENT
+    assert order.status == OrderStatus.PENDING_APPROVAL
     assert order.search_criteria_snapshot["pickup_location"] == "District 1"
     assert order.search_criteria_snapshot["dropoff_location"] == "Thu Duc"
     assert order.search_criteria_snapshot["service_type"] == "EXPRESS"
@@ -111,6 +111,21 @@ def test_unavailable_vehicle_capacity_is_ignored(fake_supabase: FakeSupabase) ->
     assessment, _ = assess_order(fake_supabase, order.order_id)
 
     assert assessment.outcome == AssessmentOutcome.REJECTED
+
+
+def test_assessment_requires_one_vehicle_with_enough_capacity(
+    fake_supabase: FakeSupabase,
+) -> None:
+    fake_supabase.tables["vehicles"] = [
+        fake_supabase.vehicle(1, 1, 6, "AVAILABLE"),
+        fake_supabase.vehicle(2, 1, 6, "AVAILABLE"),
+    ]
+    order = create_order(fake_supabase, order_request(volume=10))
+
+    assessment, resulting_status = assess_order(fake_supabase, order.order_id)
+
+    assert assessment.outcome == AssessmentOutcome.REJECTED
+    assert resulting_status == OrderStatus.REJECTED
 
 
 def test_assessing_missing_order_returns_stable_error(fake_supabase: FakeSupabase) -> None:

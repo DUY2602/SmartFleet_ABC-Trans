@@ -48,6 +48,15 @@ def _rows(response: Any) -> list[dict[str, Any]]:
     raise TypeError("Supabase response data must be a list or object")
 
 
+def _rpc_result(response: Any) -> dict[str, Any]:
+    data = _response_data(response)
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if not isinstance(data, dict):
+        raise TypeError("Supabase RPC response data must be an object")
+    return data
+
+
 def _validated(model_type: type[ModelT], row: dict[str, Any], description: str) -> ModelT:
     try:
         return model_type.model_validate(row)
@@ -72,9 +81,7 @@ def _select_one(
 
 class TrackingService:
     @staticmethod
-    def create_tracking(
-        client: SupabaseClientProtocol, shipment_id: int
-    ) -> Tracking:
+    def create_tracking(client: SupabaseClientProtocol, shipment_id: int) -> Tracking:
         shipment = _select_one(client, "shipments", "shipment_id", shipment_id)
         if shipment is None:
             raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
@@ -128,11 +135,13 @@ class TrackingService:
 
         points_response = _database_operation(
             "reading tracking points",
-            lambda: client.table("tracking_points")
-            .select("*")
-            .eq("tracking_id", tracking["tracking_id"])
-            .order("timestamp")
-            .execute(),
+            lambda: (
+                client.table("tracking_points")
+                .select("*")
+                .eq("tracking_id", tracking["tracking_id"])
+                .order("timestamp")
+                .execute()
+            ),
         )
         points = _database_operation("decoding tracking points", lambda: _rows(points_response))
         return {
@@ -154,24 +163,44 @@ class TrackingService:
 
         current_milestone = ShipmentMilestone(shipment["current_milestone"])
         allowed_transitions = {
-            ShipmentMilestone.PICKED_UP: {ShipmentMilestone.IN_TRANSIT},
-            ShipmentMilestone.IN_TRANSIT: {ShipmentMilestone.DELIVERED},
+            ShipmentMilestone.PICKED_UP: {
+                ShipmentMilestone.IN_TRANSIT,
+                ShipmentMilestone.DELIVERY_FAILED,
+            },
+            ShipmentMilestone.IN_TRANSIT: {
+                ShipmentMilestone.DELIVERED,
+                ShipmentMilestone.DELIVERY_FAILED,
+            },
         }
         allowed = allowed_transitions.get(current_milestone, set())
-        if milestone != ShipmentMilestone.DELIVERY_FAILED and milestone not in allowed:
+        if milestone not in allowed:
             raise BusinessError(
                 422,
                 "Invalid milestone transition",
                 "INVALID_MILESTONE_TRANSITION",
             )
 
-        _database_operation(
-            "updating shipment milestone",
-            lambda: client.table("shipments")
-            .update({"current_milestone": milestone.value})
-            .eq("shipment_id", shipment_id)
-            .execute(),
+        response = _database_operation(
+            "updating shipment milestone and releasing terminal resources",
+            lambda: client.rpc(
+                "update_shipment_milestone",
+                {
+                    "p_shipment_id": shipment_id,
+                    "p_milestone": milestone.value,
+                },
+            ).execute(),
         )
+        result = _database_operation("decoding milestone result", lambda: _rpc_result(response))
+        if result.get("updated") is not True:
+            if result.get("reason") == "SHIPMENT_NOT_FOUND":
+                raise BusinessError(404, "Shipment not found", "SHIPMENT_NOT_FOUND")
+            if result.get("reason") == "INVALID_MILESTONE_TRANSITION":
+                raise BusinessError(
+                    422,
+                    "Invalid milestone transition",
+                    "INVALID_MILESTONE_TRANSITION",
+                )
+            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
         return {
             "shipment_id": shipment_id,
             "current_milestone": milestone.value,
@@ -231,18 +260,14 @@ class TrackingService:
         return pod
 
     @staticmethod
-    def get_pod(
-        client: SupabaseClientProtocol, shipment_id: int
-    ) -> ProofOfDelivery:
+    def get_pod(client: SupabaseClientProtocol, shipment_id: int) -> ProofOfDelivery:
         row = _select_one(client, "proof_of_deliveries", "shipment_id", shipment_id)
         if row is None:
             raise BusinessError(404, "Proof of delivery not found", "POD_NOT_FOUND")
         return _validated(ProofOfDelivery, row, "validating proof of delivery")
 
 
-def get_tracking_by_order(
-    client: SupabaseClientProtocol, order_id: int
-) -> dict[str, Any] | None:
+def get_tracking_by_order(client: SupabaseClientProtocol, order_id: int) -> dict[str, Any] | None:
     shipment_row = _select_one(client, "shipments", "order_id", order_id)
     if shipment_row is None:
         return None
@@ -254,11 +279,13 @@ def get_tracking_by_order(
     if tracking_row is not None:
         response = _database_operation(
             "reading tracking points",
-            lambda: client.table("tracking_points")
-            .select("*")
-            .eq("tracking_id", tracking_row["tracking_id"])
-            .order("timestamp", desc=False)
-            .execute(),
+            lambda: (
+                client.table("tracking_points")
+                .select("*")
+                .eq("tracking_id", tracking_row["tracking_id"])
+                .order("timestamp", desc=False)
+                .execute()
+            ),
         )
         points = _database_operation("decoding tracking points", lambda: _rows(response))
 

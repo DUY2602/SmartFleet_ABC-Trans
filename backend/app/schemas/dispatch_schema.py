@@ -3,6 +3,7 @@ from decimal import Decimal
 from pydantic import AwareDatetime, BaseModel, Field
 
 from backend.app.core.enums import DriverStatus, VehicleStatus
+from backend.app.schemas.order_schema import OrderResponse
 
 
 class VehicleResponse(BaseModel):
@@ -44,11 +45,38 @@ class AvailableDriversData(BaseModel):
     drivers: list[DriverResponse]
 
 
+class VehicleEligibilityResponse(VehicleResponse):
+    branch_name: str
+    eligible: bool
+    reasons: list[str]
+    remaining_capacity_volume: Decimal
+
+
+class DriverEligibilityResponse(DriverResponse):
+    branch_name: str
+    eligible: bool
+    reasons: list[str]
+
+
+class DispatchResourceIntelligenceData(BaseModel):
+    order: OrderResponse
+    order_id: int
+    origin_branch_id: int
+    origin_branch_name: str
+    cargo_weight_kg: Decimal
+    cargo_volume_m3: Decimal
+    vehicles: list[VehicleEligibilityResponse]
+    drivers: list[DriverEligibilityResponse]
+
+
 __all__ = [
     "AvailableDriversData",
     "AvailableVehiclesData",
+    "DispatchResourceIntelligenceData",
     "DispatchCreateRequest",
     "DispatchAssignmentResponse",
     "DriverResponse",
+    "DriverEligibilityResponse",
+    "VehicleEligibilityResponse",
     "VehicleResponse",
 ]

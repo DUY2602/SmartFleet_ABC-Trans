@@ -4,16 +4,18 @@
 
 ## Role & Purpose
 
-This directory contains lightweight internal records used by the A1 service layer. The PostgreSQL
-schema is the database source of truth, and API validation/serialization remains in `app/schemas/`.
+This directory contains lightweight internal records used by the A1&ndash;A4 service layers. The
+PostgreSQL schema is the database source of truth, and API validation/serialization remains in
+`app/schemas/`.
 
 ## Key Components
 
 | File | Responsibility |
 |------|----------------|
-| `order.py` | Implemented `Customer`, `Branch`, `Order`, and `OrderAssessment` records (Area A1) |
-Other-area Python domain files are not implemented here; their shared relational structures are
-defined in `backend/supabase/schema.sql`.
+| `order.py` | `Customer`, `Branch`, `Order`, and `OrderAssessment` records |
+| `payment.py` | Payment method, payment, and receipt records |
+| `dispatch.py` | Vehicle, driver, assignment, and shipment records |
+| `tracking.py` | Tracking stream, point, and POD records |
 
 ## Design Patterns
 

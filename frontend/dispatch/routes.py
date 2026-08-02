@@ -9,16 +9,19 @@ from flask import (
 )
 
 from frontend.api_client import ApiClient, ApiResult
-from frontend.security import csrf_is_valid, is_authenticated
+from frontend.lifecycle import build_lifecycle_timeline
+from frontend.security import csrf_is_valid, is_admin, is_authenticated
 
 dispatch_bp = Blueprint("dispatch", __name__, url_prefix="/dispatch")
 
 
 @dispatch_bp.before_request
 def require_auth():
-    if is_authenticated():
-        return None
-    return redirect(url_for("auth.login", next=request.full_path))
+    if not is_authenticated():
+        return redirect(url_for("auth.login", next=request.full_path))
+    if not is_admin():
+        return render_template("error.html", message="This action is not permitted."), 403
+    return None
 
 
 def _api() -> ApiClient:
@@ -31,49 +34,68 @@ def _safe_error_message(result: ApiResult) -> str:
     return result.message
 
 
+def _failure_status(result: ApiResult) -> int:
+    if result.status_code is not None and 400 <= result.status_code < 500:
+        return result.status_code
+    return 503
+
+
 @dispatch_bp.route("/<int:order_id>/assign", methods=["GET", "POST"])
 def assign(order_id: int):
     api = _api()
-    order_result = api.get(f"/api/v1/orders/{order_id}")
-    if not order_result.success or not isinstance(order_result.data, dict):
+    intelligence_result = api.get(
+        "/api/v1/dispatches/resource-intelligence",
+        params={"order_id": order_id},
+    )
+    if not intelligence_result.success or not isinstance(intelligence_result.data, dict):
         return (
             render_template(
                 "dispatch/assign.html",
                 order=None,
                 vehicles=[],
                 drivers=[],
-                api_error=order_result,
-                api_error_message=_safe_error_message(order_result),
+                intelligence=None,
+                api_error=intelligence_result,
+                api_error_message=_safe_error_message(intelligence_result),
             ),
-            404,
+            _failure_status(intelligence_result),
         )
 
-    order = order_result.data
-    branch_id = order.get("origin_branch_id")
-
-    vehicles_result = api.get(
-        "/api/v1/dispatches/vehicles/available",
-        params={"branch_id": branch_id},
-    )
-    vehicles = []
-    if vehicles_result.success and isinstance(vehicles_result.data, dict):
-        vehicles = vehicles_result.data.get("vehicles", [])
-
-    drivers_result = api.get(
-        "/api/v1/dispatches/drivers/available",
-        params={"branch_id": branch_id},
-    )
-    drivers = []
-    if drivers_result.success and isinstance(drivers_result.data, dict):
-        drivers = drivers_result.data.get("drivers", [])
-
-    if request.method == "GET":
+    intelligence = intelligence_result.data
+    order = intelligence.get("order") or {}
+    vehicles = intelligence.get("vehicles") or []
+    drivers = intelligence.get("drivers") or []
+    if not isinstance(vehicles, list) or not isinstance(drivers, list) or not order:
+        invalid = ApiResult(
+            False,
+            502,
+            None,
+            "Resource data could not be loaded. Please try again later.",
+            "INVALID_BACKEND_RESPONSE",
+        )
         return render_template(
             "dispatch/assign.html",
-            order=order,
-            vehicles=vehicles,
-            drivers=drivers,
-            api_error=None,
+            order=order or None,
+            vehicles=[],
+            drivers=[],
+            intelligence=None,
+            api_error=invalid,
+            api_error_message=invalid.message,
+        ), 503
+
+    if request.method == "GET":
+        return (
+            render_template(
+                "dispatch/assign.html",
+                order=order,
+                vehicles=vehicles,
+                drivers=drivers,
+                intelligence=intelligence,
+                api_error=None,
+                api_error_message=None,
+                form_values={},
+            ),
+            200,
         )
 
     if not csrf_is_valid():
@@ -89,19 +111,38 @@ def assign(order_id: int):
     except ValueError:
         driver_id = 0
 
-    if not vehicle_id or not driver_id:
+    available_vehicle_ids = {
+        vehicle.get("vehicle_id")
+        for vehicle in vehicles
+        if isinstance(vehicle, dict) and vehicle.get("eligible") is True
+    }
+    available_driver_ids = {
+        driver.get("driver_id")
+        for driver in drivers
+        if isinstance(driver, dict) and driver.get("eligible") is True
+    }
+    if (
+        not vehicle_id
+        or not driver_id
+        or vehicle_id not in available_vehicle_ids
+        or driver_id not in available_driver_ids
+    ):
         return (
             render_template(
                 "dispatch/assign.html",
                 order=order,
                 vehicles=vehicles,
                 drivers=drivers,
+                intelligence=intelligence,
                 api_error=ApiResult(
-                    False, 422, None,
+                    False,
+                    422,
+                    None,
                     "Select both a vehicle and a driver.",
                     "VALIDATION_ERROR",
                 ),
                 api_error_message="Select both a vehicle and a driver.",
+                form_values=values,
             ),
             422,
         )
@@ -115,10 +156,12 @@ def assign(order_id: int):
                 order=order,
                 vehicles=vehicles,
                 drivers=drivers,
+                intelligence=intelligence,
                 api_error=result,
                 api_error_message=_safe_error_message(result),
+                form_values=values,
             ),
-            422 if result.status_code == 422 else 503,
+            _failure_status(result),
         )
 
     flash("Dispatch assignment created successfully.", "success")
@@ -127,14 +170,34 @@ def assign(order_id: int):
 
 @dispatch_bp.route("/<int:order_id>/confirmation")
 def confirmation(order_id: int):
-    order_result = _api().get(f"/api/v1/orders/{order_id}")
-    order = (
-        order_result.data
-        if order_result.success and isinstance(order_result.data, dict)
+    api = _api()
+    lifecycle_result = api.get(f"/api/v1/order-lifecycles/{order_id}")
+    lifecycle = (
+        lifecycle_result.data
+        if lifecycle_result.success and isinstance(lifecycle_result.data, dict)
         else None
     )
-    return render_template(
-        "dispatch/confirmation.html",
-        order=order,
-        api_error=None,
+    order = lifecycle.get("order") if lifecycle else None
+    dispatch = lifecycle.get("dispatch") if lifecycle else None
+    api_error = None
+    if order is None:
+        api_error = lifecycle_result
+    elif not dispatch or not dispatch.get("assignment") or not dispatch.get("shipment"):
+        api_error = ApiResult(
+            False,
+            404,
+            None,
+            "No dispatch assignment was found for this order.",
+            "DISPATCH_NOT_FOUND",
+        )
+    return (
+        render_template(
+            "dispatch/confirmation.html",
+            order=order,
+            dispatch=dispatch,
+            timeline=build_lifecycle_timeline(lifecycle) if lifecycle else [],
+            api_error=api_error,
+            api_error_message=_safe_error_message(api_error) if api_error else None,
+        ),
+        _failure_status(api_error) if api_error else 200,
     )

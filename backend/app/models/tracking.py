@@ -28,5 +28,3 @@ class ProofOfDelivery(BaseModel):
 
 
 __all__ = ["ProofOfDelivery", "Tracking", "TrackingPoint"]
-
-

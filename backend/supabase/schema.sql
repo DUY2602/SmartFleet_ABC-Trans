@@ -345,6 +345,159 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.create_dispatch_assignment_and_shipment(
+    p_order_id BIGINT,
+    p_vehicle_id BIGINT,
+    p_driver_id BIGINT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_order public.orders%ROWTYPE;
+    v_vehicle public.vehicles%ROWTYPE;
+    v_driver public.drivers%ROWTYPE;
+    v_assignment public.dispatch_assignments%ROWTYPE;
+    v_shipment public.shipments%ROWTYPE;
+BEGIN
+    SELECT * INTO v_order
+    FROM public.orders
+    WHERE order_id = p_order_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'ORDER_NOT_FOUND');
+    END IF;
+    IF v_order.status <> 'CONFIRMED_FOR_DISPATCH' THEN
+        RETURN jsonb_build_object(
+            'created', false,
+            'reason', 'ORDER_NOT_READY_FOR_DISPATCH'
+        );
+    END IF;
+
+    SELECT * INTO v_vehicle
+    FROM public.vehicles
+    WHERE vehicle_id = p_vehicle_id
+    FOR UPDATE;
+    IF NOT FOUND OR v_vehicle.status <> 'AVAILABLE' THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'VEHICLE_NOT_AVAILABLE');
+    END IF;
+
+    SELECT * INTO v_driver
+    FROM public.drivers
+    WHERE driver_id = p_driver_id
+    FOR UPDATE;
+    IF NOT FOUND OR v_driver.status <> 'AVAILABLE' THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'DRIVER_NOT_AVAILABLE');
+    END IF;
+
+    IF v_vehicle.branch_id <> v_order.origin_branch_id THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'VEHICLE_BRANCH_MISMATCH');
+    END IF;
+    IF v_vehicle.capacity_volume < COALESCE(
+        (v_order.search_criteria_snapshot ->> 'volume_m3')::NUMERIC,
+        0
+    ) THEN
+        RETURN jsonb_build_object(
+            'created', false,
+            'reason', 'VEHICLE_CAPACITY_INSUFFICIENT'
+        );
+    END IF;
+    IF v_driver.branch_id <> v_order.origin_branch_id THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'DRIVER_BRANCH_MISMATCH');
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM public.dispatch_assignments WHERE order_id = p_order_id
+    ) THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'DISPATCH_ALREADY_EXISTS');
+    END IF;
+
+    INSERT INTO public.dispatch_assignments (order_id, vehicle_id, driver_id)
+    VALUES (p_order_id, p_vehicle_id, p_driver_id)
+    RETURNING * INTO v_assignment;
+
+    UPDATE public.vehicles
+    SET status = 'IN_USE'
+    WHERE vehicle_id = p_vehicle_id;
+
+    UPDATE public.drivers
+    SET status = 'ASSIGNED'
+    WHERE driver_id = p_driver_id;
+
+    UPDATE public.orders
+    SET status = 'DISPATCHED'
+    WHERE order_id = p_order_id;
+
+    INSERT INTO public.shipments (order_id, assignment_id, current_milestone)
+    VALUES (p_order_id, v_assignment.assignment_id, 'PICKED_UP')
+    RETURNING * INTO v_shipment;
+
+    RETURN jsonb_build_object(
+        'created', true,
+        'reason', 'CREATED',
+        'assignment', to_jsonb(v_assignment),
+        'shipment', to_jsonb(v_shipment)
+    );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.update_shipment_milestone(
+    p_shipment_id BIGINT,
+    p_milestone TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_shipment public.shipments%ROWTYPE;
+    v_assignment public.dispatch_assignments%ROWTYPE;
+BEGIN
+    SELECT * INTO v_shipment
+    FROM public.shipments
+    WHERE shipment_id = p_shipment_id
+    FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object('updated', false, 'reason', 'SHIPMENT_NOT_FOUND');
+    END IF;
+
+    IF NOT (
+        (v_shipment.current_milestone = 'PICKED_UP'
+            AND p_milestone IN ('IN_TRANSIT', 'DELIVERY_FAILED')) OR
+        (v_shipment.current_milestone = 'IN_TRANSIT'
+            AND p_milestone IN ('DELIVERED', 'DELIVERY_FAILED'))
+    ) THEN
+        RETURN jsonb_build_object(
+            'updated', false,
+            'reason', 'INVALID_MILESTONE_TRANSITION'
+        );
+    END IF;
+
+    UPDATE public.shipments
+    SET current_milestone = p_milestone
+    WHERE shipment_id = p_shipment_id;
+
+    IF p_milestone IN ('DELIVERED', 'DELIVERY_FAILED') THEN
+        SELECT * INTO v_assignment
+        FROM public.dispatch_assignments
+        WHERE assignment_id = v_shipment.assignment_id;
+
+        UPDATE public.vehicles
+        SET status = 'AVAILABLE'
+        WHERE vehicle_id = v_assignment.vehicle_id;
+
+        UPDATE public.drivers
+        SET status = 'AVAILABLE'
+        WHERE driver_id = v_assignment.driver_id;
+    END IF;
+
+    RETURN jsonb_build_object(
+        'updated', true,
+        'reason', 'UPDATED',
+        'shipment_id', p_shipment_id,
+        'current_milestone', p_milestone
+    );
+END;
+$$;
+
 -- Migrations for existing installations (safe to rerun)
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='customers') THEN

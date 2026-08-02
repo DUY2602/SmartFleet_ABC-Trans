@@ -10,8 +10,10 @@ This directory defines Pydantic schemas that enforce data validation, serializat
 
 | File | Responsibility |
 |------|----------------|
-| `order_schema.py` | Implemented customer, branch, order, assessment, and completion contracts (Area A1) |
-Other-area request/response schema files are not implemented.
+| `order_schema.py` | Customer, branch, order, assessment, aggregate, and completion contracts |
+| `payment_schema.py` | Payment method, payment, status, and receipt contracts |
+| `dispatch_schema.py` | Vehicle, driver, assignment, and shipment contracts |
+| `tracking_schema.py` | Tracking stream, GPS point, milestone, and POD contracts |
 
 ## Design Patterns
 

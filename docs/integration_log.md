@@ -1,5 +1,18 @@
 # Integration Log
 
+## 2026-07-31 — Live A1-A4 Supabase verification passed
+
+- Loaded the backend-only Supabase secret and confirmed protected branches, customers, and orders
+  endpoints return 200.
+- Corrected the deterministic admin seed hash so the documented development login works, and added
+  a seed-integrity regression test.
+- Completed `ORD-12 -> PAY-8 -> assignment 5 -> SHP-4 -> tracking 3 -> POD 2 -> COMPLETED`.
+- Confirmed invalid GPS returns 422, foreign-customer access returns 403, and an unassigned driver
+  receives 403.
+- Confirmed the admin command center displays the completed order, the receipt uses `PAY-8`, and
+  tracking promotes its primary workflow context to `SHP-4`.
+- Current automated verification is 323 passing tests with 93% complete measured-suite coverage.
+
 ## 2026-07-22 — Area A1 backend implemented
 
 - Implemented customer creation, branch listing, order creation/retrieval/filtering, assessment,

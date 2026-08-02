@@ -13,6 +13,7 @@ from backend.app.schemas.payment_schema import (
     PaymentMethodCreateRequest,
     ReceiptCreateRequest,
 )
+from backend.app.services.order_service import complete_order as complete_order_from_service
 from backend.app.services.order_service import get_order as get_order_from_service
 
 logger = logging.getLogger(__name__)
@@ -93,10 +94,12 @@ class GatewayStrategy(PaymentStrategy):
         if PaymentStatus(payment_row["status"]) == PaymentStatus.PAID:
             _database_operation(
                 "confirming order for dispatch after gateway payment",
-                lambda: client.table("orders")
-                .update({"status": OrderStatus.CONFIRMED_FOR_DISPATCH.value})
-                .eq("order_id", order_id)
-                .execute(),
+                lambda: (
+                    client.table("orders")
+                    .update({"status": OrderStatus.CONFIRMED_FOR_DISPATCH.value})
+                    .eq("order_id", order_id)
+                    .execute()
+                ),
             )
 
 
@@ -110,10 +113,12 @@ class CODStrategy(PaymentStrategy):
         if PaymentStatus(payment_row["status"]) != PaymentStatus.FAILED:
             _database_operation(
                 "confirming order for dispatch after cod payment",
-                lambda: client.table("orders")
-                .update({"status": OrderStatus.CONFIRMED_FOR_DISPATCH.value})
-                .eq("order_id", order_id)
-                .execute(),
+                lambda: (
+                    client.table("orders")
+                    .update({"status": OrderStatus.CONFIRMED_FOR_DISPATCH.value})
+                    .eq("order_id", order_id)
+                    .execute()
+                ),
             )
 
 
@@ -124,7 +129,16 @@ class PostpaidStrategy(PaymentStrategy):
         payment_row: dict[str, Any],
         order_id: int,
     ) -> None:
-        pass
+        if PaymentStatus(payment_row["status"]) != PaymentStatus.FAILED:
+            _database_operation(
+                "confirming order for dispatch after postpaid approval",
+                lambda: (
+                    client.table("orders")
+                    .update({"status": OrderStatus.CONFIRMED_FOR_DISPATCH.value})
+                    .eq("order_id", order_id)
+                    .execute()
+                ),
+            )
 
 
 def _get_strategy(method_type: MethodType) -> PaymentStrategy:
@@ -190,39 +204,72 @@ class PaymentService:
                 "PAYMENT_METHOD_MISMATCH",
             )
 
+        method_type = MethodType(method["method_type"])
         existing = _select_one(client, "payments", "order_id", request.order_id)
         if existing is not None:
-            raise BusinessError(
-                409, "Payment already exists for this order", "PAYMENT_ALREADY_EXISTS"
+            if (
+                method_type != MethodType.GATEWAY
+                or PaymentStatus(existing["status"]) != PaymentStatus.FAILED
+                or request.status not in {PaymentStatus.PAID, PaymentStatus.FAILED}
+            ):
+                raise BusinessError(
+                    409, "Payment already exists for this order", "PAYMENT_ALREADY_EXISTS"
+                )
+            attempt_count = int(existing.get("attempt_count", 0))
+            if attempt_count >= MAX_FAILED_ATTEMPTS:
+                raise BusinessError(
+                    409,
+                    "Maximum payment attempts reached",
+                    "PAYMENT_MAX_ATTEMPTS_REACHED",
+                )
+            if request.status == PaymentStatus.FAILED:
+                attempt_count += 1
+            response = _database_operation(
+                "retrying gateway payment",
+                lambda: (
+                    client.table("payments")
+                    .update(
+                        {
+                            "amount": str(request.amount),
+                            "status": request.status.value,
+                            "attempt_count": attempt_count,
+                        }
+                    )
+                    .eq("payment_id", existing["payment_id"])
+                    .execute()
+                ),
             )
+            rows = _database_operation("decoding retried payment", lambda: _rows(response))
+        else:
+            attempt_count = 1 if request.status == PaymentStatus.FAILED else 0
+            payload = {
+                "order_id": request.order_id,
+                "method_id": request.method_id,
+                "amount": str(request.amount),
+                "status": request.status.value,
+                "attempt_count": attempt_count,
+            }
+            response = _database_operation(
+                "creating payment",
+                lambda: client.table("payments").insert(payload).execute(),
+            )
+            rows = _database_operation("decoding created payment", lambda: _rows(response))
 
-        attempt_count = 1 if request.status == PaymentStatus.FAILED else 0
-        payload = {
-            "order_id": request.order_id,
-            "method_id": request.method_id,
-            "amount": str(request.amount),
-            "status": request.status.value,
-            "attempt_count": attempt_count,
-        }
-        response = _database_operation(
-            "creating payment",
-            lambda: client.table("payments").insert(payload).execute(),
-        )
-        rows = _database_operation("decoding created payment", lambda: _rows(response))
         if not rows:
             raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
         payment_row = rows[0]
 
-        method_type = MethodType(method["method_type"])
         strategy = _get_strategy(method_type)
 
         if request.status == PaymentStatus.FAILED and attempt_count >= MAX_FAILED_ATTEMPTS:
             _database_operation(
                 "rejecting order after max failed payment attempts",
-                lambda: client.table("orders")
-                .update({"status": OrderStatus.REJECTED.value})
-                .eq("order_id", request.order_id)
-                .execute(),
+                lambda: (
+                    client.table("orders")
+                    .update({"status": OrderStatus.REJECTED.value})
+                    .eq("order_id", request.order_id)
+                    .execute()
+                ),
             )
         else:
             strategy.process(client, payment_row, request.order_id)
@@ -252,19 +299,58 @@ class PaymentService:
             raise BusinessError(404, "Payment not found", "PAYMENT_NOT_FOUND")
 
         method = _select_one(client, "payment_methods", "method_id", payment["method_id"])
+        if method is None:
+            raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
 
+        attempt_count = int(payment.get("attempt_count", 0))
+        if new_status == PaymentStatus.FAILED:
+            attempt_count += 1
         _database_operation(
             "updating payment status",
-            lambda: client.table("payments")
-            .update({"status": new_status.value})
-            .eq("payment_id", payment_id)
-            .execute(),
+            lambda: (
+                client.table("payments")
+                .update(
+                    {
+                        "status": new_status.value,
+                        "attempt_count": attempt_count,
+                    }
+                )
+                .eq("payment_id", payment_id)
+                .execute()
+            ),
         )
 
-        if new_status == PaymentStatus.PAID and method is not None:
-            method_type = MethodType(method["method_type"])
-            strategy = _get_strategy(method_type)
-            strategy.process(client, {**payment, "status": new_status.value}, payment["order_id"])
+        if new_status == PaymentStatus.FAILED and attempt_count >= MAX_FAILED_ATTEMPTS:
+            _database_operation(
+                "rejecting order after max failed payment attempts",
+                lambda: (
+                    client.table("orders")
+                    .update({"status": OrderStatus.REJECTED.value})
+                    .eq("order_id", payment["order_id"])
+                    .execute()
+                ),
+            )
+        elif new_status != PaymentStatus.FAILED:
+            order = get_order_from_service(client, payment["order_id"])
+            if order.status == OrderStatus.APPROVED_PENDING_PAYMENT:
+                method_type = MethodType(method["method_type"])
+                strategy = _get_strategy(method_type)
+                strategy.process(
+                    client,
+                    {**payment, "status": new_status.value},
+                    payment["order_id"],
+                )
+            if new_status == PaymentStatus.PAID:
+                try:
+                    complete_order_from_service(client, payment["order_id"])
+                except BusinessError as exc:
+                    if exc.error_code != "ORDER_NOT_READY_TO_COMPLETE":
+                        raise
+                    logger.info(
+                        "Order %s not yet ready to complete after payment settlement: %s",
+                        payment["order_id"],
+                        exc.message,
+                    )
 
         updated = _select_one(client, "payments", "payment_id", payment_id)
         return _validated(Payment, updated, "validating updated payment")
@@ -288,11 +374,13 @@ class PaymentService:
 
         ref_check = _database_operation(
             "checking receipt reference uniqueness",
-            lambda: client.table("receipts")
-            .select("*")
-            .eq("receipt_reference", request.receipt_reference)
-            .limit(1)
-            .execute(),
+            lambda: (
+                client.table("receipts")
+                .select("*")
+                .eq("receipt_reference", request.receipt_reference)
+                .limit(1)
+                .execute()
+            ),
         )
         if _rows(ref_check):
             raise BusinessError(

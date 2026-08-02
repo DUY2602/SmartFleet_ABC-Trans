@@ -3,7 +3,6 @@ from typing import Any
 from flask import (
     Blueprint,
     current_app,
-    flash,
     redirect,
     render_template,
     request,
@@ -11,6 +10,7 @@ from flask import (
 )
 
 from frontend.api_client import ApiClient, ApiResult
+from frontend.lifecycle import build_lifecycle_timeline, build_payment_attempts
 from frontend.security import csrf_is_valid, get_current_user, is_admin, is_authenticated
 
 order_bp = Blueprint("orders", __name__, url_prefix="/orders")
@@ -18,9 +18,12 @@ order_bp = Blueprint("orders", __name__, url_prefix="/orders")
 
 @order_bp.before_request
 def require_auth():
-    if is_authenticated():
-        return None
-    return redirect(url_for("auth.login", next=request.full_path))
+    if not is_authenticated():
+        return redirect(url_for("auth.login", next=request.full_path))
+    user = get_current_user() or {}
+    if user.get("role") not in {"admin", "customer"}:
+        return render_template("error.html", message="This action is not permitted."), 403
+    return None
 
 
 def _api() -> ApiClient:
@@ -35,6 +38,33 @@ def _customer_choices() -> list[dict[str, Any]]:
     if not isinstance(customers, list):
         return []
     return sorted(customers, key=lambda c: c.get("customer_id", 0))
+
+
+def _directory() -> tuple[dict[int, str], dict[int, str]]:
+    """Best-effort id -> name maps so operational screens show people, not row ids.
+
+    Customers are only enumerated for an administrator; a customer already knows
+    their own name and must not read the rest of the customer table.
+    """
+    customer_names: dict[int, str] = {}
+    branch_names: dict[int, str] = {}
+
+    user = get_current_user() or {}
+    if user.get("role") == "admin":
+        for customer in _customer_choices():
+            identifier = customer.get("customer_id")
+            if isinstance(identifier, int) and customer.get("name"):
+                customer_names[identifier] = str(customer["name"])
+    elif isinstance(user.get("user_id"), int) and user.get("name"):
+        customer_names[user["user_id"]] = str(user["name"])
+
+    branches, _ = _branches()
+    for branch in branches:
+        identifier = branch.get("branch_id")
+        if isinstance(identifier, int) and branch.get("branch_name"):
+            branch_names[identifier] = str(branch["branch_name"])
+
+    return customer_names, branch_names
 
 
 def _field_errors(result: ApiResult) -> dict[str, list[str]]:
@@ -64,6 +94,37 @@ def _failure_status(result: ApiResult, *, recoverable_form: bool = False) -> int
     if result.status_code is not None and 400 <= result.status_code < 500:
         return result.status_code
     return 503
+
+
+def _load_order_lifecycle(order_id: int) -> ApiResult:
+    aggregate = _api().get(f"/api/v1/order-lifecycles/{order_id}")
+    if aggregate.success or aggregate.error_code != "NOT_FOUND":
+        return aggregate
+    order = _api().get(f"/api/v1/orders/{order_id}")
+    if not order.success or not isinstance(order.data, dict):
+        return order
+    assessment = _api().get(f"/api/v1/orders/{order_id}/assessment")
+    if not assessment.success and assessment.error_code != "ASSESSMENT_NOT_FOUND":
+        return assessment
+    payment = _api().get(f"/api/v1/orders/{order_id}/payment")
+    dispatch = _api().get(f"/api/v1/orders/{order_id}/dispatch")
+    tracking = _api().get(f"/api/v1/orders/{order_id}/tracking")
+    for section in (payment, dispatch, tracking):
+        if not section.success:
+            return section
+    return ApiResult(
+        True,
+        200,
+        {
+            "order": order.data,
+            "assessment": assessment.data if assessment.success else None,
+            "payment": payment.data if isinstance(payment.data, dict) else {},
+            "dispatch": dispatch.data if isinstance(dispatch.data, dict) else {},
+            "tracking": tracking.data if isinstance(tracking.data, dict) else {},
+        },
+        "Compatibility lifecycle loaded",
+        None,
+    )
 
 
 def _role_templates() -> dict[str, str]:
@@ -97,11 +158,6 @@ def _branches() -> tuple[list[dict[str, Any]], ApiResult | None]:
     return result.data["branches"], None
 
 
-def _first_branch_id() -> int | None:
-    branches, _ = _branches()
-    return branches[0]["branch_id"] if branches else None
-
-
 def _render_order_form(
     *,
     form_values: dict[str, Any] | None = None,
@@ -115,7 +171,7 @@ def _render_order_form(
     if form_values and form_values.get("customer_id"):
         selected_customer_id = str(form_values["customer_id"])
     user = get_current_user()
-    is_self = user is not None and not is_admin()
+    is_self = user is not None and user.get("role") == "customer"
     if is_self and selected_customer_id is None:
         selected_customer_id = str(user["user_id"])
     if is_self:
@@ -127,7 +183,7 @@ def _render_order_form(
                 api_error=visible_error,
                 api_error_message=_safe_error_message(visible_error) if visible_error else None,
                 selected_customer_id=selected_customer_id,
-                default_branch_id=_first_branch_id() or 1,
+                default_branch_id=branches[0].get("branch_id") if branches else None,
                 form_enabled=bool(branches),
             ),
             status_code
@@ -155,6 +211,39 @@ def _render_order_form(
 @order_bp.route("/new", methods=["GET", "POST"])
 def new_order():
     if request.method == "GET":
+        corrected_from = request.args.get("corrected_from", type=int)
+        if corrected_from:
+            source_result = _api().get(f"/api/v1/order-lifecycles/{corrected_from}")
+            if not source_result.success or not isinstance(source_result.data, dict):
+                return render_template(
+                    "error.html",
+                    message=(
+                        "The clarification source could not be loaded. "
+                        "Return to your orders and try again."
+                    ),
+                ), _failure_status(source_result)
+            source_order = source_result.data.get("order") or {}
+            user = get_current_user() or {}
+            if user.get("role") != "customer" or source_order.get("customer_id") != user.get(
+                "user_id"
+            ):
+                return render_template(
+                    "error.html", message="You cannot create a correction for this order."
+                ), 403
+            if source_order.get("status") != "PENDING_CLARIFICATION":
+                return render_template(
+                    "error.html",
+                    message="Only an order requiring clarification can start a corrected request.",
+                ), 409
+            snapshot = source_order.get("search_criteria_snapshot") or {}
+            return _render_order_form(
+                form_values={
+                    **snapshot,
+                    "customer_id": source_order.get("customer_id"),
+                    "origin_branch_id": source_order.get("origin_branch_id"),
+                    "corrected_from_order_id": corrected_from,
+                }
+            )
         return _render_order_form()
     if not csrf_is_valid():
         return render_template("error.html", message="The form expired. Please try again."), 400
@@ -166,6 +255,10 @@ def new_order():
     except ValueError:
         customer_id = 0
         local_errors["customer_id"] = ["Select a valid customer."]
+    user = get_current_user()
+    if user and user.get("role") == "customer":
+        customer_id = int(user["user_id"])
+        local_errors.pop("customer_id", None)
     try:
         branch_id = int(values.get("origin_branch_id", ""))
     except ValueError:
@@ -187,6 +280,18 @@ def new_order():
 
     service_type = values.get("service_type", "").strip() or None
     goods_type = values.get("goods_type", "").strip() or None
+    corrected_from_id = None
+    if values.get("corrected_from_order_id"):
+        try:
+            corrected_from_id = int(values["corrected_from_order_id"])
+        except ValueError:
+            local_errors["corrected_from_order_id"] = ["The correction source is invalid."]
+    if local_errors:
+        return _render_order_form(
+            form_values=values,
+            field_errors=local_errors,
+            status_code=422,
+        )
     payload = {
         "customer_id": customer_id,
         "origin_branch_id": branch_id,
@@ -197,6 +302,7 @@ def new_order():
             "volume_m3": numeric_values["volume_m3"],
             "service_type": service_type,
             "goods_type": goods_type,
+            "corrected_from_order_id": corrected_from_id,
         },
     }
     result = _api().post("/api/v1/orders", json=payload)
@@ -220,7 +326,13 @@ def new_order():
             api_error=invalid,
             status_code=503,
         )
-    return redirect(url_for("orders.order_created", order_id=result.data["order_id"]))
+    return redirect(
+        url_for(
+            "orders.order_created",
+            order_id=result.data["order_id"],
+            corrected_from=corrected_from_id,
+        )
+    )
 
 
 @order_bp.get("/<int:order_id>/created")
@@ -237,11 +349,20 @@ def order_created(order_id: int):
             ),
             _failure_status(result),
         )
+    user = get_current_user()
+    if (
+        user
+        and user.get("role") != "admin"
+        and result.data.get("customer_id") != user.get("user_id")
+    ):
+        return render_template("error.html", message="You cannot access this order."), 403
     return render_template(templates["created"], order=result.data, api_error=None)
 
 
 @order_bp.post("/<int:order_id>/assess")
 def assess_order(order_id: int):
+    if not is_admin():
+        return render_template("error.html", message="This action is not permitted."), 403
     if not csrf_is_valid():
         return render_template("error.html", message="The form expired. Please try again."), 400
     result = _api().post(f"/api/v1/orders/{order_id}/assess")
@@ -249,9 +370,7 @@ def assess_order(order_id: int):
         return redirect(url_for("orders.view_order", order_id=order_id))
     order_result = _api().get(f"/api/v1/orders/{order_id}")
     order = (
-        order_result.data
-        if order_result.success and isinstance(order_result.data, dict)
-        else None
+        order_result.data if order_result.success and isinstance(order_result.data, dict) else None
     )
     templates = _role_templates()
     return (
@@ -274,8 +393,8 @@ def assessment_result(order_id: int):
 def view_order(order_id: int):
     user = get_current_user()
     templates = _role_templates()
-    order_result = _api().get(f"/api/v1/orders/{order_id}")
-    if not order_result.success or not isinstance(order_result.data, dict):
+    lifecycle_result = _load_order_lifecycle(order_id)
+    if not lifecycle_result.success or not isinstance(lifecycle_result.data, dict):
         return (
             render_template(
                 templates["detail"],
@@ -284,13 +403,17 @@ def view_order(order_id: int):
                 payment=None,
                 dispatch=None,
                 tracking=None,
-                api_error=order_result,
-                api_error_message=_safe_error_message(order_result),
+                lifecycle=None,
+                timeline=[],
+                payment_attempts=[],
+                api_error=lifecycle_result,
+                api_error_message=_safe_error_message(lifecycle_result),
             ),
-            _failure_status(order_result),
+            _failure_status(lifecycle_result),
         )
 
-    order_data = order_result.data
+    lifecycle = lifecycle_result.data
+    order_data = lifecycle.get("order") or {}
     if user and user.get("role") != "admin" and order_data.get("customer_id") != user["user_id"]:
         return render_template(
             templates["detail"],
@@ -303,41 +426,26 @@ def view_order(order_id: int):
             api_error=type("obj", (object,), {"error_code": "FORBIDDEN"})(),
         ), 403
 
-    assessment = _api().get(f"/api/v1/orders/{order_id}/assessment")
-    missing_assessment = assessment.error_code == "ASSESSMENT_NOT_FOUND"
-    if not assessment.success and not missing_assessment:
-        return (
-            render_template(
-                templates["detail"],
-                order=order_result.data,
-                assessment=None,
-                payment=None,
-                dispatch=None,
-                tracking=None,
-                api_error=assessment,
-                api_error_message=_safe_error_message(assessment),
-            ),
-            _failure_status(assessment),
-        )
-    assessment_data = assessment.data if isinstance(assessment.data, dict) else None
-
-    payment = _api().get(f"/api/v1/orders/{order_id}/payment")
-    payment_data = payment.data if isinstance(payment.data, dict) and payment.success else None
-
-    dispatch = _api().get(f"/api/v1/orders/{order_id}/dispatch")
-    dispatch_data = dispatch.data if isinstance(dispatch.data, dict) and dispatch.success else None
-
-    tracking = _api().get(f"/api/v1/orders/{order_id}/tracking")
-    tracking_data = tracking.data if isinstance(tracking.data, dict) and tracking.success else None
+    assessment_data = lifecycle.get("assessment")
+    payment_data = lifecycle.get("payment") or {}
+    dispatch_data = lifecycle.get("dispatch") or {}
+    tracking_data = lifecycle.get("tracking") or {}
+    customer_names, branch_names = _directory()
 
     return render_template(
         templates["detail"],
-        order=order_result.data,
+        customer_names=customer_names,
+        branch_names=branch_names,
+        order=order_data,
         assessment=assessment_data,
-        missing_assessment=missing_assessment,
+        missing_assessment=not assessment_data,
         payment=payment_data,
         dispatch=dispatch_data,
         tracking=tracking_data,
+        lifecycle=lifecycle,
+        timeline=build_lifecycle_timeline(lifecycle),
+        payment_attempts=build_payment_attempts(payment_data.get("payment")),
+        section_errors=[],
         api_error=None,
     )
 
@@ -353,7 +461,7 @@ def recent_orders():
 
     customer_id = request.args.get("customer_id", "").strip()
     status_filter = request.args.get("status", "").strip()
-    if customer_id:
+    if customer_id and is_admin():
         try:
             parsed_customer_id = int(customer_id)
             if parsed_customer_id <= 0:
@@ -392,6 +500,9 @@ def recent_orders():
         api_error=None if result.success else result,
         api_error_message=None if result.success else _safe_error_message(result),
     )
+    customer_names, branch_names = _directory()
+    tmpl_kwargs["customer_names"] = customer_names
+    tmpl_kwargs["branch_names"] = branch_names
     if is_admin_user:
         tmpl_kwargs["customers"] = _customer_choices()
         tmpl_kwargs["selected_customer_id"] = customer_id
@@ -399,6 +510,3 @@ def recent_orders():
         render_template(templates["list"], **tmpl_kwargs),
         200 if result.success else _failure_status(result),
     )
-
-
-

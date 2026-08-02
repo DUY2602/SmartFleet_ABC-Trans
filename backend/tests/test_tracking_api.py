@@ -86,7 +86,9 @@ class TestAddTrackingPointApi:
 
 class TestUpdateMilestoneApi:
     def test_updates_milestone(self, api_client, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=50, order_id=1, assignment_id=1, milestone="PICKED_UP")
+        fake_supabase.add_shipment(
+            shipment_id=50, order_id=1, assignment_id=1, milestone="PICKED_UP"
+        )
 
         response = api_client.patch(
             "/api/v1/trackings/shipments/50/milestone",
@@ -97,7 +99,9 @@ class TestUpdateMilestoneApi:
         assert response.json()["data"]["current_milestone"] == "IN_TRANSIT"
 
     def test_rejects_invalid_transition(self, api_client, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=60, order_id=1, assignment_id=1, milestone="PICKED_UP")
+        fake_supabase.add_shipment(
+            shipment_id=60, order_id=1, assignment_id=1, milestone="PICKED_UP"
+        )
 
         response = api_client.patch(
             "/api/v1/trackings/shipments/60/milestone",
@@ -111,7 +115,9 @@ class TestUpdateMilestoneApi:
 class TestCreatePodApi:
     def test_creates_pod(self, api_client, fake_supabase):
         fake_supabase.add_order(order_id=100, status="DISPATCHED")
-        fake_supabase.add_shipment(shipment_id=70, order_id=100, assignment_id=1, milestone="DELIVERED")
+        fake_supabase.add_shipment(
+            shipment_id=70, order_id=100, assignment_id=1, milestone="DELIVERED"
+        )
 
         response = api_client.post(
             "/api/v1/trackings/shipments/70/pod",
@@ -127,7 +133,9 @@ class TestCreatePodApi:
         assert body["data"]["shipment_id"] == 70
 
     def test_rejects_not_delivered(self, api_client, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=80, order_id=1, assignment_id=1, milestone="IN_TRANSIT")
+        fake_supabase.add_shipment(
+            shipment_id=80, order_id=1, assignment_id=1, milestone="IN_TRANSIT"
+        )
 
         response = api_client.post(
             "/api/v1/trackings/shipments/80/pod",
@@ -141,7 +149,9 @@ class TestCreatePodApi:
         assert response.json()["error_code"] == "SHIPMENT_NOT_DELIVERED"
 
     def test_rejects_duplicate_pod(self, api_client, fake_supabase):
-        fake_supabase.add_shipment(shipment_id=85, order_id=1, assignment_id=1, milestone="DELIVERED")
+        fake_supabase.add_shipment(
+            shipment_id=85, order_id=1, assignment_id=1, milestone="DELIVERED"
+        )
         fake_supabase.add_pod(shipment_id=85)
 
         response = api_client.post(

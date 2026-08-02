@@ -1,21 +1,12 @@
 # CSS
 
-**Cascading Style Sheets** — Visual styling and layout definitions for the Smart Fleet Management System frontend.
+`tailwind.src.css` defines the shared theme and scans all Jinja templates. `tailwind.css` is the
+generated artifact used at runtime and must be rebuilt after template class changes:
 
-## Role & Purpose
+```bash
+npm ci
+npm run css:build
+```
 
-This directory contains the Area A1 stylesheet. It provides the layout, forms, status badges,
-alerts, tables, responsive behavior, focus visibility, and reduced-motion handling used by the
-implemented templates.
-
-## Key Components
-
-| File | Responsibility |
-|------|----------------|
-| `app.css` | Implemented responsive Area A1 layout, forms, tables, alerts, and status states |
-
-## Design Principles
-
-- **Reusable component classes** — Consistent cards, buttons, alerts, forms, and badges
-- **CSS custom properties** — Centralized color scheme and spacing variables
-- **Mobile-responsive** — All views adapt to different screen sizes
+The layouts use mobile-first grids, horizontally scrollable tables, visible focus states, readable
+status labels, and reduced-motion handling across A1&ndash;A4.

@@ -58,10 +58,25 @@ class TestCreateDispatchApi:
         assert body["data"]["vehicle_id"] == 1
         assert body["data"]["driver_id"] == 1
 
-    def test_rejects_invalid_order_status(self, api_client, fake_supabase):
-        fake_supabase.add_order(
-            order_id=201, status=OrderStatus.PENDING_APPROVAL.value
+    def test_order_dispatch_aggregate_maps_created_records(self, api_client, fake_supabase):
+        fake_supabase.add_order(order_id=207, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+        created = api_client.post(
+            "/api/v1/dispatches",
+            json={"order_id": 207, "vehicle_id": 1, "driver_id": 1},
         )
+
+        response = api_client.get("/api/v1/orders/207/dispatch")
+
+        assert created.status_code == 201
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert data["assignment"]["order_id"] == 207
+        assert data["vehicle"]["vehicle_id"] == 1
+        assert data["driver"]["driver_id"] == 1
+        assert data["shipment"]["order_id"] == 207
+
+    def test_rejects_invalid_order_status(self, api_client, fake_supabase):
+        fake_supabase.add_order(order_id=201, status=OrderStatus.PENDING_APPROVAL.value)
 
         response = api_client.post(
             "/api/v1/dispatches",

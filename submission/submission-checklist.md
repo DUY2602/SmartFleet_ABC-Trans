@@ -7,7 +7,7 @@
 - [x] Frontend starts with stubbed API
 - [x] Schema prepared
 - [x] Seed prepared
-- [ ] Live Supabase verified
+- [x] Live Supabase verified
 - [x] OpenAPI checked
 - [x] Diagrams complete
 - [x] Reflection complete

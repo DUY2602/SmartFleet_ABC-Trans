@@ -163,7 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
       var durMin = Math.round(distKm * 3);
       showInfo(distKm + " km", durMin + " min", false);
     } catch (e) {
-      showInfo("Route error: " + e.message, "", true);
+      showInfo("Route preview is temporarily unavailable", "", true);
     }
   }
 

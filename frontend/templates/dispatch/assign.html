@@ -1,61 +1,75 @@
 {% extends "base.html" %}
-{% block title %}Dispatch assignment{% endblock %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% from "components/status_badge.html" import status_badge %}
+{% block title %}Dispatch resource intelligence{% endblock %}
 
 {% block content %}
-  <div class="mx-auto w-full max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-    <div>
-      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Dispatch</p>
-      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Assign vehicle &amp; driver</h1>
-      <p class="mt-3 text-sm leading-7 text-ink-600">Order <strong>#{{ order.order_id }}</strong></p>
-    </div>
+{{ shipment_stage_rail(order=order, active='a3') }}
+<main class="sf-task-page">
+  <header class="sf-page-heading">
+    <div><h1>Dispatch resource intelligence</h1><p>{% if order %}<code>ORD-{{ order.order_id }}</code> — select only resources that satisfy the existing A3 guards.{% else %}Resource context unavailable.{% endif %}</p></div>
+    <a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Back to Action Centre</a>
+  </header>
 
-    {% if api_error %}
-      <div class="mt-8 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
-        <strong class="block">Error</strong>
-        <p class="mt-1">{{ api_error_message }}</p>
-        <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code }}</small>
-      </div>
+  {% if api_error %}
+    <div class="sf-recovery-banner" role="alert"><div><strong>Resources could not load</strong><p>{{ api_error_message }} No assignment was created.</p></div><a href="{{ url_for('dispatch.assign', order_id=order.order_id if order else request.view_args.order_id) }}">Retry resource check</a></div>
+  {% endif %}
+
+  {% if order and intelligence %}
+    <section class="sf-cargo-manifest" aria-labelledby="cargo-manifest-title">
+      <div><h2 id="cargo-manifest-title">Cargo and branch guard</h2><p>Capacity eligibility uses cargo volume, matching the existing backend rule. Weight remains visible operational context.</p></div>
+      <dl>
+        <div><dt>Origin branch</dt><dd>{{ intelligence.origin_branch_name }} <code>BR-{{ intelligence.origin_branch_id }}</code></dd></div>
+        <div><dt>Cargo volume</dt><dd>{{ intelligence.cargo_volume_m3|format_number }} m³</dd></div>
+        <div><dt>Cargo weight</dt><dd>{{ intelligence.cargo_weight_kg|format_number }} kg</dd></div>
+        <div><dt>Order state</dt><dd>{{ status_badge(order.status) }}</dd></div>
+      </dl>
+    </section>
+
+    {% if order.status != 'CONFIRMED_FOR_DISPATCH' %}
+      <div class="sf-rule-block" role="alert"><strong>Dispatch is blocked</strong><p>This order is {{ order.status|status_label }}. A3 requires Confirmed for dispatch.</p></div>
+    {% else %}
+      <form method="post" class="sf-resource-layout js-protected-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <section class="sf-resource-ledger" aria-labelledby="vehicle-ledger-title">
+          <header><div><h2 id="vehicle-ledger-title">Vehicle eligibility</h2><p>Capacity, branch and live availability are evaluated together.</p></div><span>{{ vehicles|selectattr('eligible')|list|length }} eligible</span></header>
+          {% if vehicles %}
+            <div class="sf-table-wrap"><table><thead><tr><th>Vehicle</th><th>Capacity vs cargo</th><th>Branch / availability</th><th>Decision</th></tr></thead><tbody>
+              {% for vehicle in vehicles %}<tr class="{{ 'is-ineligible' if not vehicle.eligible else '' }}">
+                <td><strong>{{ vehicle.plate_number }}</strong><code>VEH-{{ vehicle.vehicle_id }}</code></td>
+                {#
+                  The API clamps remaining capacity at zero, so an undersized vehicle would
+                  otherwise read as "0 m³ remaining" instead of as a shortfall.
+                #}
+                {% set shortfall = (intelligence.cargo_volume_m3|float) - (vehicle.capacity_volume|float) %}
+                <td><strong>{{ vehicle.capacity_volume|format_number }} m³</strong><small>{{ intelligence.cargo_volume_m3|format_number }} m³ required · {% if shortfall > 0 %}<b class="sf-shortfall">short by {{ shortfall|round(2) }} m³</b>{% else %}{{ vehicle.remaining_capacity_volume|format_number }} m³ spare{% endif %}</small></td>
+                <td><strong>{{ vehicle.branch_name }}</strong><small>{{ vehicle.status|status_label }}</small></td>
+                <td>{% if vehicle.eligible %}<span class="sf-eligibility is-eligible">Eligible</span>{% else %}<span class="sf-eligibility is-ineligible">Ineligible</span><ul>{% for reason in vehicle.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</td>
+              </tr>{% endfor %}
+            </tbody></table></div>
+          {% else %}<div class="sf-lane-empty"><strong>No vehicle records available</strong><p>Retry after the resource service is available.</p></div>{% endif %}
+          <label class="sf-resource-select" for="vehicle_id"><span>Eligible vehicle</span><select id="vehicle_id" name="vehicle_id" required><option value="">Select eligible vehicle</option>{% for vehicle in vehicles if vehicle.eligible %}<option value="{{ vehicle.vehicle_id }}" {% if form_values.get('vehicle_id') == vehicle.vehicle_id|string %}selected{% endif %}>{{ vehicle.plate_number }} — {{ vehicle.capacity_volume }} m³</option>{% endfor %}</select></label>
+        </section>
+
+        <section class="sf-resource-ledger" aria-labelledby="driver-ledger-title">
+          <header><div><h2 id="driver-ledger-title">Driver eligibility</h2><p>Only an available driver from the origin branch may be selected.</p></div><span>{{ drivers|selectattr('eligible')|list|length }} eligible</span></header>
+          {% if drivers %}
+            <div class="sf-table-wrap"><table><thead><tr><th>Driver</th><th>Licence</th><th>Branch / availability</th><th>Decision</th></tr></thead><tbody>
+              {% for driver in drivers %}<tr class="{{ 'is-ineligible' if not driver.eligible else '' }}">
+                <td><strong>{{ driver.full_name }}</strong><code>DRV-{{ driver.driver_id }}</code></td><td><strong>{{ driver.license_class }}</strong></td><td><strong>{{ driver.branch_name }}</strong><small>{{ driver.status|status_label }}</small></td>
+                <td>{% if driver.eligible %}<span class="sf-eligibility is-eligible">Eligible</span>{% else %}<span class="sf-eligibility is-ineligible">Ineligible</span><ul>{% for reason in driver.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</td>
+              </tr>{% endfor %}
+            </tbody></table></div>
+          {% else %}<div class="sf-lane-empty"><strong>No driver records available</strong><p>Retry after the resource service is available.</p></div>{% endif %}
+          <label class="sf-resource-select" for="driver_id"><span>Eligible driver</span><select id="driver_id" name="driver_id" required><option value="">Select eligible driver</option>{% for driver in drivers if driver.eligible %}<option value="{{ driver.driver_id }}" {% if form_values.get('driver_id') == driver.driver_id|string %}selected{% endif %}>{{ driver.full_name }} — {{ driver.license_class }}</option>{% endfor %}</select></label>
+        </section>
+
+        <footer class="sf-assignment-submit">
+          <div><strong>Backend guard remains authoritative</strong><p>The mutation rechecks order state, capacity, branch and availability before reserving either resource.</p></div>
+          <button class="sf-signal-action" type="submit" {% if not vehicles|selectattr('eligible')|list or not drivers|selectattr('eligible')|list %}disabled{% endif %}>Create dispatch assignment</button>
+        </footer>
+      </form>
     {% endif %}
-
-    <div class="mt-8 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
-      {% if order.status != 'CONFIRMED_FOR_DISPATCH' %}
-        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">
-          This order is <strong>{{ order.status|status_label }}</strong>. Dispatch requires <strong>Confirmed for dispatch</strong> status.
-        </div>
-      {% elif not vehicles or not drivers %}
-        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">
-          No available vehicles or drivers for this branch.
-        </div>
-      {% else %}
-        <form method="post" class="grid gap-6">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="vehicle_id">Vehicle</label>
-            <select class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="vehicle_id" name="vehicle_id" required>
-              <option value="">Select a vehicle</option>
-              {% for v in vehicles %}
-                <option value="{{ v.vehicle_id }}">{{ v.plate_number }} ({{ v.capacity_volume }} m&sup3;)</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="driver_id">Driver</label>
-            <select class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="driver_id" name="driver_id" required>
-              <option value="">Select a driver</option>
-              {% for d in drivers %}
-                <option value="{{ d.driver_id }}">{{ d.full_name }} ({{ d.license_class }})</option>
-              {% endfor %}
-            </select>
-          </div>
-
-          <div class="flex items-center gap-3">
-            <button class="inline-flex rounded-full bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Create assignment</button>
-            <a class="rounded-full px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Cancel</a>
-          </div>
-        </form>
-      {% endif %}
-    </div>
-  </div>
+  {% endif %}
+</main>
 {% endblock %}

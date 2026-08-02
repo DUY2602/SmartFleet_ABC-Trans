@@ -33,7 +33,7 @@ VALUES
      '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
      'customer', 'B2B', 500000000.00, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z'),
     (100, 'System Admin', 'admin@smartfleet.vn',
-     '8dbd17eb1b015b01193c6b1752d1c275c273c7085a0476f9f0b3d7c271a29eba',
+     '78ab00e8fef3da3162e57f82612308f9448e31d361aa1d58457bd0530395edfa',
      'admin', 'INDIVIDUAL', 0, '2026-07-20T00:00:00Z', '2026-07-20T00:00:00Z')
 ON CONFLICT (customer_id) DO UPDATE SET
     name = EXCLUDED.name,

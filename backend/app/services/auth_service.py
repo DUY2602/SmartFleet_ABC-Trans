@@ -57,9 +57,7 @@ def _select_one(
     return rows[0] if rows else None
 
 
-def login(
-    client: SupabaseClientProtocol, email: str, password: str
-) -> dict[str, Any]:
+def login(client: SupabaseClientProtocol, email: str, password: str) -> dict[str, Any]:
     email_lower = email.strip().lower()
 
     profile = _select_one(client, "profiles", "email", email_lower)

@@ -1,0 +1,49 @@
+{% macro tracking_visual(route, events, shipment) -%}
+<section class="sf-route-console" aria-labelledby="route-console-title">
+  <div class="sf-route-console-head">
+    <div>
+      <h2 id="route-console-title">Route visualisation</h2>
+      <p>GPS points are joined in recorded time order. This is a schematic coordinate plot, not a road-navigation map.</p>
+    </div>
+    {% if route.last_updated %}<p>Last updated<br><time datetime="{{ route.last_updated }}">{{ route.last_updated|format_datetime }}</time></p>{% endif %}
+  </div>
+  {% if route.points %}
+    <div class="sf-route-plot">
+      <svg viewBox="0 0 100 100" role="img" aria-label="Route through {{ route.points|length }} GPS points">
+        <path class="sf-route-grid" d="M8 25H92M8 50H92M8 75H92M25 8V92M50 8V92M75 8V92"/>
+        {% if route.points|length > 1 %}<polyline class="sf-route-line" points="{{ route.polyline }}"/>{% endif %}
+        {% for point in route.points %}
+          <g class="sf-route-point {{ 'is-start' if loop.first else ('is-latest' if loop.last else '') }}">
+            <circle cx="{{ point.x }}" cy="{{ point.y }}" r="{{ 3.2 if loop.first or loop.last else 2.2 }}"/>
+            <text x="{{ point.x }}" y="{{ point.y - 5 }}">{{ 'START / LATEST' if loop.first and loop.last else ('START' if loop.first else ('LATEST' if loop.last else point.sequence)) }}</text>
+          </g>
+        {% endfor %}
+      </svg>
+      <dl>
+        <div><dt>Start</dt><dd>{{ '%.6f'|format(route.points[0].latitude) }}, {{ '%.6f'|format(route.points[0].longitude) }}</dd></div>
+        <div><dt>Latest</dt><dd>{{ '%.6f'|format(route.points[-1].latitude) }}, {{ '%.6f'|format(route.points[-1].longitude) }}</dd></div>
+        <div><dt>Valid points</dt><dd>{{ route.points|length }}</dd></div>
+      </dl>
+    </div>
+  {% else %}
+    <div class="sf-route-empty">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 38c5-17 9-26 16-26 5 0 5 7 10 7 3 0 5-3 5-7M9 38h30"/><circle cx="9" cy="38" r="3"/><circle cx="40" cy="12" r="3"/></svg>
+      <div><strong>No valid GPS route yet.</strong><p>The assigned driver can start tracking and record the first coordinate point.</p></div>
+    </div>
+  {% endif %}
+  {% if route.invalid_count %}<div class="sf-coordinate-warning" role="status">{{ route.invalid_count }} invalid coordinate {{ 'record was' if route.invalid_count == 1 else 'records were' }} excluded from the visual. Refresh after correcting the source data.</div>{% endif %}
+
+  <div class="sf-event-history">
+    <div><h3>Shipment event history</h3><p>Only timestamps stored by the current shipment record are shown.</p></div>
+    <ol>
+      {% for event in events %}
+        <li class="is-{{ event.state }}">
+          <span aria-hidden="true"></span>
+          <div><strong>{{ event.label }}</strong><small>{{ event.state|capitalize }}</small></div>
+          {% if event.timestamp %}<time datetime="{{ event.timestamp }}">{{ event.timestamp|format_datetime }}</time>{% else %}<em>Timestamp unavailable</em>{% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+</section>
+{%- endmacro %}

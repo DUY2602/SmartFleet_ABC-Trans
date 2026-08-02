@@ -1,15 +1,15 @@
 {
   "name": "smartfleet_abc-trans",
   "version": "1.0.0",
-  "description": "**Smart Fleet Management System** — A full-stack logistics platform built with FastAPI (backend), Flask (frontend), and Supabase (database).",
+  "description": "Assignment 3 logistics prototype built with FastAPI, Flask, Tailwind CSS, and Supabase.",
   "main": "index.js",
   "directories": {
     "doc": "docs"
   },
   "private": true,
   "scripts": {
-    "css:build": "npx @tailwindcss/cli -i frontend/static/css/tailwind.src.css -o frontend/static/css/tailwind.css",
-    "css:watch": "npx @tailwindcss/cli -i frontend/static/css/tailwind.src.css -o frontend/static/css/tailwind.css --watch"
+    "css:build": "node node_modules/@tailwindcss/cli/dist/index.mjs -i frontend/static/css/tailwind.src.css -o frontend/static/css/tailwind.css",
+    "css:watch": "node node_modules/@tailwindcss/cli/dist/index.mjs -i frontend/static/css/tailwind.src.css -o frontend/static/css/tailwind.css --watch"
   },
   "repository": {
     "type": "git",

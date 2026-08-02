@@ -115,7 +115,9 @@ def test_registration_creates_customer_and_redirects(guest_client, stub_api) -> 
     assert response.status_code == 302
 
 
-def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api, customers_result) -> None:
+def test_invalid_recent_order_filters_are_not_forwarded(
+    flask_client, stub_api, customers_result
+) -> None:
     stub_api.queue("GET", "/api/v1/orders", success({"orders": []}))
     stub_api.queue("GET", "/api/v1/customers", customers_result)
 
@@ -126,7 +128,9 @@ def test_invalid_recent_order_filters_are_not_forwarded(flask_client, stub_api, 
     assert stub_api.calls[0]["params"] is None
 
 
-def test_malformed_order_snapshot_does_not_crash_recent_orders(flask_client, stub_api, customers_result) -> None:
+def test_malformed_order_snapshot_does_not_crash_recent_orders(
+    flask_client, stub_api, customers_result
+) -> None:
     stub_api.queue(
         "GET",
         "/api/v1/orders",

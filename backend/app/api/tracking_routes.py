@@ -85,9 +85,7 @@ def update_milestone(
     request: ShipmentMilestoneUpdateRequest,
     client: SupabaseDependency,
 ) -> ApiResponse[ShipmentMilestoneResponse]:
-    data = tracking_service.TrackingService.update_milestone(
-        client, shipment_id, request.milestone
-    )
+    data = tracking_service.TrackingService.update_milestone(client, shipment_id, request.milestone)
     return success_response(
         ShipmentMilestoneResponse.model_validate(data),
         "Milestone updated successfully",

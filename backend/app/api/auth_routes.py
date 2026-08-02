@@ -37,6 +37,7 @@ class LoginResponse(BaseModel):
     user_id: int
     name: str
     role: str
+    driver_id: int | None = None
 
 
 @router.post(
@@ -45,9 +46,7 @@ class LoginResponse(BaseModel):
     tags=["Auth"],
     summary="Authenticate a user",
 )
-def login(
-    request: LoginRequest, client: SupabaseDependency
-) -> ApiResponse[LoginResponse]:
+def login(request: LoginRequest, client: SupabaseDependency) -> ApiResponse[LoginResponse]:
     result = auth_service.login(client, request.email, request.password)
     return success_response(
         LoginResponse(**result),

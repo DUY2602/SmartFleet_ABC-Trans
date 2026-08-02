@@ -1,67 +1,93 @@
 {% extends "base.html" %}
-{% block title %}Payment setup{% endblock %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% from "components/order_summary.html" import order_summary %}
+{% block title %}Payment setup — SmartFleet{% endblock %}
 
 {% block content %}
-  <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-    <div>
-      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Payment</p>
-      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Payment method</h1>
-      <p class="mt-3 text-sm leading-7 text-ink-600">Choose how to pay for order <strong>#{{ order.order_id }}</strong>.</p>
-    </div>
-
-    <div class="mt-8 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
-      {% if order.status != 'APPROVED_PENDING_PAYMENT' %}
-        <div class="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">
-          This order is <strong>{{ order.status|status_label }}</strong>. Payment setup requires <strong>Approved pending payment</strong> status.
-        </div>
-      {% elif method %}
-        <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900" role="alert">
-          Payment method already configured: <strong>{{ method.method_type }}</strong>.
-        </div>
-        <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Continue to payment</a>
-      {% else %}
-        {% if api_error %}
-          <div class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
-            <strong class="block">Error</strong>
-            <p class="mt-1">{{ api_error_message }}</p>
-            <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code }}</small>
-          </div>
+  {{ shipment_stage_rail(order=order, active='a2', compact=true) }}
+  <main class="sf-task-page">
+    <header class="sf-page-heading">
+      <div>
+        <span>A2 · Payment</span>
+        <h1>Choose a payment method</h1>
+        {% if order %}
+          <p>Order <code>ORD-{{ order.order_id }}</code> is approved. Select how this delivery will be settled; dispatch cannot begin until a method is recorded.</p>
+        {% else %}
+          <p>The payment record could not be loaded.</p>
         {% endif %}
-
-        <form method="post" class="grid gap-6">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <fieldset>
-            <legend class="text-sm font-semibold text-ink-800">Select payment method</legend>
-            <div class="mt-4 grid gap-4 md:grid-cols-3">
-              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
-                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="GATEWAY" required>
-                <div>
-                  <strong class="block text-sm font-semibold text-ink-950">Gateway</strong>
-                  <small class="text-xs text-ink-500">Pay via card or online gateway</small>
-                </div>
-              </label>
-              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
-                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="COD" required>
-                <div>
-                  <strong class="block text-sm font-semibold text-ink-950">Cash on Delivery</strong>
-                  <small class="text-xs text-ink-500">Pay on delivery</small>
-                </div>
-              </label>
-              <label class="relative flex cursor-pointer items-center gap-4 rounded-2xl border border-ink-200 bg-white p-4 transition has-[:checked]:border-brand-700 has-[:checked]:bg-brand-100 has-[:checked]:ring-2 has-[:checked]:ring-brand-200 hover:border-brand-600">
-                <input class="h-4 w-4 accent-brand-800" type="radio" name="method_type" value="POSTPAID" required>
-                <div>
-                  <strong class="block text-sm font-semibold text-ink-950">Postpaid</strong>
-                  <small class="text-xs text-ink-500">Net 30 terms</small>
-                </div>
-              </label>
-            </div>
-          </fieldset>
-          <div class="flex items-center gap-3">
-            <button class="inline-flex rounded-full bg-brand-800 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Continue</button>
-            <a class="rounded-full px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Cancel</a>
-          </div>
-        </form>
+      </div>
+      {% if order %}
+        <div class="sf-page-actions">
+          <a class="sf-dark-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Back to order</a>
+        </div>
       {% endif %}
-    </div>
-  </div>
+    </header>
+
+    {% if not order %}
+      <div class="sf-recovery-banner" role="alert">
+        <div>
+          <strong>Payment setup could not load</strong>
+          <p>{{ api_error_message or 'Please try again later.' }}</p>
+        </div>
+        <a href="{{ url_for('dashboard.index') }}">Back to Action Centre</a>
+      </div>
+    {% else %}
+      <div class="sf-task-split">
+        <section class="sf-task-main">
+          {% if order.status != 'APPROVED_PENDING_PAYMENT' %}
+            <div class="sf-rule-block" role="alert">
+              <strong>Payment is not available in this state</strong>
+              <p>This order is <strong>{{ order.status|status_label }}</strong>. Payment setup requires <strong>Approved&nbsp;-&nbsp;awaiting payment</strong>.</p>
+            </div>
+          {% elif method %}
+            <div class="sf-method-confirmed" role="status">
+              <div>
+                <span class="sf-data-label">Method recorded</span>
+                <strong>{{ method.method_type|method_label }}</strong>
+                <p>This order already has a payment method. Continue to record the payment itself.</p>
+              </div>
+              <a class="sf-signal-action" href="{{ url_for('payments.process_payment', order_id=order.order_id) }}">Continue to payment</a>
+            </div>
+          {% else %}
+            {% if api_error %}
+              <div class="sf-form-alert" role="alert">
+                <strong>Payment method not saved</strong>
+                <span>{{ api_error_message }}</span>
+              </div>
+            {% endif %}
+
+            <form method="post" class="sf-method-form js-protected-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <fieldset>
+                <legend>Select a payment method</legend>
+                <div class="sf-method-options">
+                  {% set options = [
+                    ('GATEWAY', 'Gateway', 'Card or online gateway. Settles before dispatch; up to three attempts.', 'Settles now'),
+                    ('COD', 'Cash on delivery', 'The driver collects payment at drop-off. Dispatch continues with deferred settlement.', 'Settles on delivery'),
+                    ('POSTPAID', 'Postpaid', 'Invoiced on net-30 terms against the account credit limit.', 'Settles net 30')
+                  ] %}
+                  {% for value, label, description, timing in options %}
+                    <label class="sf-method-option">
+                      <input type="radio" name="method_type" value="{{ value }}" required {% if form_values.get('method_type') == value %}checked{% endif %}>
+                      <span class="sf-method-body">
+                        <strong>{{ label }}</strong>
+                        <small>{{ timing }}</small>
+                        <p>{{ description }}</p>
+                      </span>
+                    </label>
+                  {% endfor %}
+                </div>
+              </fieldset>
+              <div class="sf-form-actions">
+                <button class="sf-signal-action" type="submit">Confirm method</button>
+                <a class="sf-quiet-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Cancel</a>
+              </div>
+            </form>
+          {% endif %}
+        </section>
+
+        {{ order_summary(order, amount=assessed_amount, method=method) }}
+      </div>
+    {% endif %}
+  </main>
 {% endblock %}

@@ -1,239 +1,234 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% from "components/lifecycle_timeline.html" import lifecycle_timeline, payment_attempt_ledger %}
 {% block title %}Order #{{ order.order_id if order else 'unavailable' }} &mdash; Admin{% endblock %}
 
 {% block content %}
-<div class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-  <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+{{ shipment_stage_rail(order=order, shipment=dispatch.shipment if dispatch else none) }}
+<main class="sf-task-page">
+  <header class="sf-page-heading">
     <div>
-      <p class="text-xs font-semibold uppercase tracking-[0.22em] text-brand-800">Order detail</p>
-      <h1 class="mt-2 font-display text-4xl font-bold tracking-tight text-ink-950">Order #{{ order.order_id if order else 'unavailable' }}</h1>
+      <span>A1 · Order record</span>
+      <h1>Order {{ ('ORD-' ~ order.order_id) if order else 'unavailable' }}</h1>
+      {% if order %}
+        <p>{{ order.search_criteria_snapshot.pickup_location }} → {{ order.search_criteria_snapshot.dropoff_location }}</p>
+      {% endif %}
     </div>
-    <div class="flex flex-wrap gap-2">
-      {% if order and order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
-        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline js-protected-form">
+    <div class="sf-page-actions">
+      {% if order and order.status == 'PENDING_APPROVAL' %}
+        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Assess order</button>
+          <button class="sf-signal-action" type="submit">Assess order</button>
         </form>
       {% endif %}
-      <a class="inline-flex rounded-full border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">All orders</a>
+      <a class="sf-dark-action" href="{{ url_for('orders.recent_orders') }}">All orders</a>
     </div>
-  </div>
+  </header>
 
   {% if api_error %}
-    <div class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
+    <div class="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
       <strong class="block">Result unavailable</strong>
       <p class="mt-1">{{ api_error_message }}</p>
-      <small class="mt-1 block text-xs font-semibold uppercase tracking-[0.18em]">Error code: {{ api_error.error_code or 'UNKNOWN' }}</small>
+      <a class="mt-2 inline-flex font-semibold underline" href="{{ url_for('dashboard.index') }}">Return to Action Centre</a>
+    </div>
+  {% endif %}
+  {% if section_errors %}
+    <div class="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">
+      <strong class="block">Some workflow details are unavailable</strong>
+      <ul class="mt-2 list-disc space-y-1 pl-5">{% for item in section_errors %}<li>{{ item }}</li>{% endfor %}</ul>
     </div>
   {% endif %}
 
   {% if order %}
+    {{ lifecycle_timeline(timeline) }}
+    {% if payment and payment.payment %}{{ payment_attempt_ledger(payment_attempts, payment.payment) }}{% endif %}
     {# === ORDER SUMMARY === #}
-    <section class="mt-6 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm">
-      <h2 class="font-display text-xl font-bold text-ink-950">Order details</h2>
-      <dl class="mt-5 grid gap-4 sm:grid-cols-2">
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Status</dt><dd class="mt-2">{{ status_badge(order.status) }}</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Customer</dt><dd class="mt-2 font-semibold text-ink-950">#{{ order.customer_id }}</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Origin branch</dt><dd class="mt-2 font-semibold text-ink-950">#{{ order.origin_branch_id }}</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Pickup</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.pickup_location }}</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Drop-off</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.dropoff_location }}</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Weight</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.weight_kg|format_number }} kg</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Volume</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.volume_m3|format_number }} m3</dd></div>
-        <div class="rounded-2xl bg-ink-100 p-4 sm:col-span-2"><dt class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Service</dt><dd class="mt-2 font-semibold text-ink-950">{{ order.search_criteria_snapshot.service_type or 'Needs clarification' }}</dd></div>
+    <section class="sf-record-panel">
+      <header>
+        <div>
+          <h2>Order details</h2>
+          <p>The immutable request snapshot every later stage is validated against.</p>
+        </div>
+        {{ status_badge(order.status) }}
+      </header>
+      <dl class="sf-record-facts">
+        <div><dt>Customer</dt><dd>{{ (customer_names or {}).get(order.customer_id) or ('#' ~ order.customer_id) }}</dd></div>
+        <div><dt>Origin branch</dt><dd>{{ (branch_names or {}).get(order.origin_branch_id) or ('#' ~ order.origin_branch_id) }}</dd></div>
+        <div><dt>Service</dt><dd>{{ (order.search_criteria_snapshot.service_type or 'Needs clarification')|replace('_', ' ')|title }}</dd></div>
+        <div><dt>Goods</dt><dd>{{ (order.search_criteria_snapshot.goods_type or 'General')|replace('_', ' ')|title }}</dd></div>
+        <div><dt>Weight</dt><dd>{{ order.search_criteria_snapshot.weight_kg|format_number }} kg</dd></div>
+        <div><dt>Volume</dt><dd>{{ order.search_criteria_snapshot.volume_m3|format_number }} m³</dd></div>
+        <div class="is-wide"><dt>Pickup</dt><dd>{{ order.search_criteria_snapshot.pickup_location }}</dd></div>
+        <div class="is-wide"><dt>Drop-off</dt><dd>{{ order.search_criteria_snapshot.dropoff_location }}</dd></div>
       </dl>
+      {% if order.search_criteria_snapshot.corrected_from_order_id %}<p class="sf-trace-note">Correction trace: this request was created from <a href="{{ url_for('orders.view_order', order_id=order.search_criteria_snapshot.corrected_from_order_id) }}">ORD-{{ order.search_criteria_snapshot.corrected_from_order_id }}</a>.</p>{% endif %}
+      <footer>Orders are retained for audit history and cannot be deleted after creation. A clarification outcome must be corrected through a new linked request.</footer>
     </section>
 
     {# === ASSESSMENT SECTION === #}
     {% if missing_assessment %}
-      <section class="mt-6 rounded-[2rem] border border-amber-200 bg-amber-50 p-8 shadow-sm">
+      <section class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-8 shadow-soft">
         <p class="text-xs font-semibold uppercase tracking-[0.22em] text-amber-700">Assessment pending</p>
         <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">This order has not been assessed</h2>
         <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Run the backend assessment once to calculate the outcome.</p>
         <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="mt-6 js-protected-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="inline-flex items-center justify-center rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Assess this order</button>
+          <button class="inline-flex items-center justify-center rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Assess this order</button>
         </form>
       </section>
     {% elif assessment %}
       {% set msg_map = {
-        'APPROVED': ('Order approved', 'Ready for payment', 'emerald'),
-        'REJECTED': ('Order rejected', assessment.reason or 'No reason provided', 'rose'),
-        'CLARIFICATION': ('More information required', assessment.reason or '', 'amber'),
+        'APPROVED': ('Order approved', 'Ready for payment', 'is-approved'),
+        'REJECTED': ('Order rejected', assessment.reason or 'No reason provided', 'is-rejected'),
+        'CLARIFICATION': ('More information required', assessment.reason or '', 'is-clarification'),
       } %}
-      {% set title, desc, color = msg_map.get(assessment.outcome, ('Assessment result', '', 'ink')) %}
-      <section class="mt-6 rounded-[2rem] border border-{{ color }}-200 bg-{{ color }}-50 p-8 shadow-sm">
-        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-{{ color }}-700">Assessment result</p>
-        <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">{{ title }}</h2>
-        {% if desc %}<p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">{{ desc }}</p>{% endif %}
-        <div class="mt-4 flex flex-wrap gap-4">
-          <div class="rounded-2xl bg-white/60 px-5 py-3">
-            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Outcome</span>
-            <p class="mt-1 font-semibold text-ink-950">{{ status_badge(assessment.outcome) }}</p>
+      {% set title, desc, tone = msg_map.get(assessment.outcome, ('Assessment result', '', 'is-neutral')) %}
+      <section class="sf-record-panel sf-assessment {{ tone }}">
+        <header>
+          <div>
+            <span class="sf-data-label">Assessment result</span>
+            <h2>{{ title }}</h2>
+            {% if desc %}<p>{{ desc }}</p>{% endif %}
           </div>
+          {{ status_badge(assessment.outcome) }}
+        </header>
+        <dl class="sf-record-facts">
           {% if assessment.get('estimated_price') is not none %}
-            <div class="rounded-2xl bg-white/60 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Est. price</span>
-              <p class="mt-1 font-display text-xl font-bold text-ink-950">${{ assessment.estimated_price|float|round(2) }}</p>
-            </div>
+            <div><dt>Estimated price</dt><dd class="sf-price">${{ '%.2f'|format(assessment.estimated_price|float) }}</dd></div>
           {% endif %}
-          <div class="rounded-2xl bg-white/60 px-5 py-3">
-            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Reason</span>
-            <p class="mt-1 font-semibold text-ink-950">{{ assessment.reason or 'No exception noted' }}</p>
-          </div>
-          <div class="rounded-2xl bg-white/60 px-5 py-3">
-            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Assessed at</span>
-            <p class="mt-1 font-semibold text-ink-950"><time datetime="{{ assessment.created_at }}">{{ assessment.created_at|format_datetime }}</time></p>
-          </div>
-        </div>
+          <div><dt>Reason</dt><dd>{{ assessment.reason or 'No exception noted' }}</dd></div>
+          <div><dt>Assessed at</dt><dd><time datetime="{{ assessment.created_at }}">{{ assessment.created_at|format_datetime }}</time></dd></div>
+        </dl>
       </section>
     {% endif %}
 
     {# === PAYMENT SECTION (admin: read-only) === #}
-    {% if payment and (payment.method or payment.payment) %}
-      <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-ink-950">Payment</h2>
-        <div class="mt-4 flex flex-wrap gap-4">
+    <section class="sf-record-panel">
+      <header>
+        <div>
+          <h2>A2 · Payment</h2>
+          <p>Settlement state for this order, read-only for an administrator.</p>
+        </div>
+        {% if payment and payment.payment %}{{ status_badge(payment.payment.status) }}{% endif %}
+      </header>
+      {% if payment and (payment.method or payment.payment) %}
+        <dl class="sf-record-facts">
           {% if payment.method %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Method</span>
-              <p class="mt-1 font-semibold text-ink-950">{{ payment.method.method_type }}</p>
-            </div>
+            <div><dt>Method</dt><dd>{{ payment.method.method_type|method_label }}</dd></div>
           {% endif %}
           {% if payment.payment %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Status</span>
-              <p class="mt-1">{{ status_badge(payment.payment.status) }}</p>
-            </div>
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Amount</span>
-              <p class="mt-1 font-semibold text-ink-950">${{ payment.payment.amount }}</p>
-            </div>
+            <div><dt>Record</dt><dd>PAY-{{ payment.payment.payment_id }}</dd></div>
+            <div><dt>Amount</dt><dd>${{ '%.2f'|format(payment.payment.amount|float) }}</dd></div>
           {% endif %}
           {% if payment.receipt %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Receipt</span>
-              <p class="mt-1 font-semibold text-ink-950">{{ payment.receipt.receipt_reference }}</p>
-            </div>
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Issued</span>
-              <p class="mt-1 font-semibold text-ink-950"><time datetime="{{ payment.receipt.issued_timestamp }}">{{ payment.receipt.issued_timestamp|format_datetime }}</time></p>
-            </div>
+            <div class="is-wide"><dt>Receipt reference</dt><dd>{{ payment.receipt.receipt_reference }}</dd></div>
+            <div><dt>Issued</dt><dd><time datetime="{{ payment.receipt.issued_timestamp }}">{{ payment.receipt.issued_timestamp|format_datetime }}</time></dd></div>
           {% endif %}
-        </div>
+        </dl>
         {% if payment.payment and payment.payment.status == 'PAID' %}
-          <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
+          <footer><a class="sf-row-action" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt →</a></footer>
+        {% elif payment.method and payment.method.method_type == 'COD' and payment.payment and payment.payment.status == 'PENDING' %}
+          <footer>
+            <form method="post" action="{{ url_for('payments.confirm_cod', order_id=order.order_id) }}" class="js-protected-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="sf-signal-action" type="submit">Confirm COD collected</button>
+            </form>
+          </footer>
         {% endif %}
-      </section>
-    {% endif %}
+      {% else %}
+        <footer>No payment method or payment record exists yet.</footer>
+      {% endif %}
+    </section>
 
     {# === DISPATCH SECTION (admin-only) === #}
-    <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
-      <h2 class="font-display text-xl font-bold text-ink-950">Dispatch assignment</h2>
+    <section class="sf-record-panel">
+      <header>
+        <div>
+          <h2>A3 · Dispatch assignment</h2>
+          <p>Reserved vehicle and driver, and the shipment record they created.</p>
+        </div>
+        {% if dispatch and dispatch.shipment %}{{ status_badge(dispatch.shipment.current_milestone) }}{% endif %}
+      </header>
       {% if dispatch and dispatch.assignment %}
-        <div class="mt-4 flex flex-wrap gap-4">
+        <dl class="sf-record-facts">
           {% if dispatch.vehicle %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Vehicle</span>
-              <p class="mt-1 font-semibold text-ink-950">{{ dispatch.vehicle.plate_number }}</p>
-              <p class="text-xs text-ink-500">{{ dispatch.vehicle.capacity_volume }} m3</p>
-            </div>
+            <div><dt>Vehicle</dt><dd>{{ dispatch.vehicle.plate_number }} · {{ dispatch.vehicle.capacity_volume|format_number }} m³</dd></div>
           {% endif %}
           {% if dispatch.driver %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Driver</span>
-              <p class="mt-1 font-semibold text-ink-950">{{ dispatch.driver.full_name }}</p>
-              <p class="text-xs text-ink-500">{{ dispatch.driver.license_class }}</p>
-            </div>
+            <div><dt>Driver</dt><dd>{{ dispatch.driver.full_name }} · licence {{ dispatch.driver.license_class }}</dd></div>
           {% endif %}
-          <div class="rounded-2xl bg-ink-100 px-5 py-3">
-            <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Assigned at</span>
-            <p class="mt-1 font-semibold text-ink-950"><time datetime="{{ dispatch.assignment.assignment_timestamp }}">{{ dispatch.assignment.assignment_timestamp|format_datetime }}</time></p>
-          </div>
           {% if dispatch.shipment %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Shipment</span>
-              <p class="mt-1 font-semibold text-ink-950">#{{ dispatch.shipment.shipment_id }}</p>
-              <p class="text-xs text-ink-500">{{ status_badge(dispatch.shipment.current_milestone) }}</p>
-            </div>
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Estimated ETA</span>
-              <p class="mt-1 font-semibold text-ink-950">
-                {% if dispatch.shipment.estimated_eta %}
-                  <time datetime="{{ dispatch.shipment.estimated_eta }}">{{ dispatch.shipment.estimated_eta|format_datetime }}</time>
-                {% else %}N/A{% endif %}
-              </p>
-            </div>
+            <div><dt>Shipment</dt><dd>SHP-{{ dispatch.shipment.shipment_id }}</dd></div>
           {% endif %}
-        </div>
+          <div><dt>Assigned at</dt><dd><time datetime="{{ dispatch.assignment.assignment_timestamp }}">{{ dispatch.assignment.assignment_timestamp|format_datetime }}</time></dd></div>
+          {% if dispatch.shipment %}
+            <div class="is-wide"><dt>Estimated ETA</dt><dd>{% if dispatch.shipment.estimated_eta %}<time datetime="{{ dispatch.shipment.estimated_eta }}">{{ dispatch.shipment.estimated_eta|format_datetime }}</time>{% else %}Not recorded{% endif %}</dd></div>
+          {% endif %}
+        </dl>
       {% else %}
-        <p class="mt-3 text-sm text-ink-500">No assignment yet.</p>
+        <footer>No assignment yet.</footer>
       {% endif %}
       {% if order.status == 'CONFIRMED_FOR_DISPATCH' %}
-        <a class="mt-4 inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a>
+        <footer><a class="sf-signal-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a></footer>
       {% endif %}
     </section>
 
     {# === TRACKING SECTION === #}
     {% if tracking and tracking.shipment %}
-      <section class="mt-6 rounded-[2rem] border border-ink-200/60 bg-white p-6 shadow-sm">
-        <h2 class="font-display text-xl font-bold text-ink-950">Tracking</h2>
-        <div class="mt-4 flex flex-wrap gap-4">
-          {% if tracking.tracking %}
-            <div class="rounded-2xl bg-ink-100 px-5 py-3">
-              <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Stream</span>
-              <p class="mt-1 font-semibold text-ink-950">{{ tracking.tracking.stream_status }}</p>
-            </div>
-            {% if tracking.tracking.points %}
-              <div class="w-full">
-                <span class="text-xs font-semibold uppercase tracking-[0.18em] text-ink-400">Route points ({{ tracking.tracking.points|length }})</span>
-                <div class="mt-2 max-h-48 overflow-y-auto rounded-2xl bg-ink-50 p-3">
-                  <table class="w-full text-xs">
-                    <thead><tr class="text-ink-400"><th class="pb-1 pr-3 text-left">#</th><th class="pb-1 pr-3 text-left">Lat</th><th class="pb-1 pr-3 text-left">Lng</th><th class="pb-1 text-left">Time</th></tr></thead>
-                    <tbody class="text-ink-700">
-                      {% for pt in tracking.tracking.points %}
-                        <tr class="border-t border-ink-200/40">
-                          <td class="py-1 pr-3">{{ pt.point_id }}</td>
-                          <td class="py-1 pr-3">{{ pt.latitude }}</td>
-                          <td class="py-1 pr-3">{{ pt.longitude }}</td>
-                          <td class="py-1"><time datetime="{{ pt.timestamp }}">{{ pt.timestamp|format_datetime }}</time></td>
-                        </tr>
-                      {% endfor %}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            {% endif %}
+      <section class="sf-record-panel">
+        <header>
+          <div>
+            <h2>A4 · Tracking &amp; POD</h2>
+            <p>Recorded route evidence and the recipient handover for this shipment.</p>
+          </div>
+          {{ status_badge(tracking.shipment.current_milestone) }}
+        </header>
+        <dl class="sf-record-facts">
+          <div><dt>Stream</dt><dd>{{ (tracking.tracking.stream_status|status_label) if tracking.tracking else 'Not started' }}</dd></div>
+          <div><dt>GPS points</dt><dd>{{ tracking.tracking.points|length if tracking.tracking and tracking.tracking.points else 0 }}</dd></div>
+          {% if tracking.pod %}
+            <div><dt>Recipient</dt><dd>{{ tracking.pod.recipient_signature }}</dd></div>
+            <div><dt>Delivered at</dt><dd><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></dd></div>
+            <div class="is-wide"><dt>Evidence</dt><dd><a class="sf-row-action" href="{{ tracking.pod.photo_evidence_url }}" target="_blank" rel="noopener">{{ tracking.pod.photo_evidence_url }}</a></dd></div>
           {% endif %}
-        </div>
-
-        {% if tracking.pod %}
-          <div class="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-            <h3 class="font-semibold text-emerald-900">Proof of delivery</h3>
-            <div class="mt-2 flex flex-wrap gap-4">
-              <div>
-                <span class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Recipient</span>
-                <p class="font-semibold text-emerald-900">{{ tracking.pod.recipient_signature }}</p>
-              </div>
-              <div>
-                <span class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Photo</span>
-                <p class="font-semibold text-emerald-900">{{ tracking.pod.photo_evidence_url }}</p>
-              </div>
-              <div>
-                <span class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Delivered at</span>
-                <p class="font-semibold text-emerald-900"><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></p>
-              </div>
-            </div>
+        </dl>
+        {% if tracking.tracking and tracking.tracking.points %}
+          <div class="sf-table-wrap">
+            <table class="sf-operations-table">
+              <thead><tr><th>Point</th><th>Latitude</th><th>Longitude</th><th>Time</th></tr></thead>
+              <tbody>
+                {% for pt in tracking.tracking.points %}
+                  <tr>
+                    <td><span>GPS-{{ pt.point_id }}</span></td>
+                    <td>{{ pt.latitude }}</td>
+                    <td>{{ pt.longitude }}</td>
+                    <td><time datetime="{{ pt.timestamp }}">{{ pt.timestamp|format_datetime }}</time></td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
           </div>
         {% endif %}
-
         {% if order.status in ['DISPATCHED', 'COMPLETED'] %}
-          <div class="mt-4 flex flex-wrap gap-3">
-            <a class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
-          </div>
+          <footer class="sf-panel-actions">
+            <a class="sf-dark-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Manage tracking</a>
+            {% if tracking.shipment.current_milestone == 'DELIVERED' and not tracking.pod %}
+              <a class="sf-signal-action" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
+            {% endif %}
+          </footer>
         {% endif %}
+      </section>
+    {% else %}
+      <section class="sf-record-panel">
+        <header>
+          <div>
+            <h2>A4 · Tracking &amp; POD</h2>
+            <p>Tracking becomes available after a dispatch assignment creates a shipment.</p>
+          </div>
+        </header>
       </section>
     {% endif %}
   {% endif %}
-</div>
+</main>
 {% endblock %}

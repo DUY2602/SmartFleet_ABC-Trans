@@ -5,8 +5,20 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .coverage
+coverage.json
 htmlcov/
 .codex
 .opencode
+.agents
+.claude
+.gemini
+.impeccable
+
+
+# Dependencies and local scratch
+node_modules/
+.tmp/
+.impeccable/hook.cache.json
+
 # Tailwind CSS build
 frontend/static/css/tailwind.css

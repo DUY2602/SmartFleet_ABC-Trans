@@ -8,13 +8,17 @@ customer_bp = Blueprint("customer", __name__, url_prefix="/account")
 
 @customer_bp.before_request
 def require_auth():
-    if is_authenticated():
-        return None
-    return redirect(url_for("auth.login", next=request.full_path))
+    if not is_authenticated():
+        return redirect(url_for("auth.login", next=request.full_path))
+    user = get_current_user() or {}
+    if user.get("role") != "customer":
+        return render_template("error.html", message="This action is not permitted."), 403
+    return None
 
 
 def _api() -> ApiClient:
     from flask import current_app
+
     return current_app.extensions["api_client"]
 
 
@@ -41,6 +45,8 @@ def index():
         orders_list = orders_result.data.get("orders", [])
         if isinstance(orders_list, list):
             orders = orders_list[:10]
+    elif api_error is None:
+        api_error = orders_result
 
     email = customer.get("email", "") if customer else ""
 

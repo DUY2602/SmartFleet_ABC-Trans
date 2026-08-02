@@ -4,13 +4,9 @@ from fastapi import APIRouter, Depends, Path, Query, status
 from supabase import Client
 
 from backend.app.core.enums import OrderStatus
+from backend.app.core.exceptions import BusinessError
 from backend.app.core.response import ApiResponse, success_response
 from backend.app.core.supabase_client import get_supabase_client
-from backend.app.schemas.dispatch_schema import (
-    DispatchAssignmentResponse,
-    DriverResponse,
-    VehicleResponse,
-)
 from backend.app.schemas.order_schema import (
     AssessmentReadResponse,
     AssessmentResponse,
@@ -26,13 +22,6 @@ from backend.app.schemas.order_schema import (
     OrderPaymentResponse,
     OrderResponse,
     OrderTrackingResponse,
-    ShipmentBrief,
-)
-from backend.app.schemas.payment_schema import PaymentMethodResponse, PaymentResponse, ReceiptResponse
-from backend.app.schemas.tracking_schema import (
-    ProofOfDeliveryResponse,
-    TrackingPointResponse,
-    TrackingResponse,
 )
 from backend.app.services import order_service
 from backend.app.services.dispatch_service import get_dispatch_by_order
@@ -146,8 +135,9 @@ def list_orders(
             dispatch = get_dispatch_by_order(client, order.order_id)
             if dispatch and dispatch.get("driver"):
                 resp.assigned_driver_name = dispatch["driver"].get("full_name")
-        except Exception:
-            pass
+        except BusinessError as exc:
+            if exc.status_code != 404:
+                raise
         order_responses.append(resp)
     data = OrderListData(orders=order_responses)
     return success_response(data, "Orders retrieved successfully")
@@ -234,21 +224,24 @@ def get_order_payment(
     try:
         method = PaymentService.get_payment_method(client, order_id)
         method = method.model_dump()
-    except Exception:
-        pass
+    except BusinessError as exc:
+        if exc.status_code != 404:
+            raise
 
     try:
         payment = PaymentService.get_payment(client, order_id)
         payment = payment.model_dump()
-    except Exception:
-        pass
+    except BusinessError as exc:
+        if exc.status_code != 404:
+            raise
 
     if payment is not None:
         try:
             receipt = PaymentService.get_receipt(client, payment["payment_id"])
             receipt = receipt.model_dump()
-        except Exception:
-            pass
+        except BusinessError as exc:
+            if exc.status_code != 404:
+                raise
 
     data = OrderPaymentResponse(method=method, payment=payment, receipt=receipt)
     return success_response(data, "Payment info retrieved successfully")
@@ -267,15 +260,11 @@ def get_order_dispatch(
     if raw is None:
         return success_response(OrderDispatchResponse(), "No dispatch info found")
 
-    assignment = DispatchAssignmentResponse.model_validate(raw["assignment"])
-    vehicle = VehicleResponse.model_validate(raw["vehicle"])
-    driver = DriverResponse.model_validate(raw["driver"])
-    shipment = (
-        ShipmentBrief.model_validate(raw["shipment"]) if raw["shipment"] else None
-    )
-
     data = OrderDispatchResponse(
-        assignment=assignment, vehicle=vehicle, driver=driver, shipment=shipment
+        assignment=raw["assignment"],
+        vehicle=raw["vehicle"],
+        driver=raw["driver"],
+        shipment=raw["shipment"],
     )
     return success_response(data, "Dispatch info retrieved successfully")
 
@@ -293,23 +282,9 @@ def get_order_tracking(
     if raw is None:
         return success_response(OrderTrackingResponse(), "No tracking info found")
 
-    shipment = (
-        ShipmentBrief.model_validate(raw["shipment"]) if raw["shipment"] else None
+    data = OrderTrackingResponse(
+        shipment=raw.get("shipment"),
+        tracking=raw.get("tracking"),
+        pod=raw.get("pod"),
     )
-
-    tracking = pod = None
-    if raw.get("tracking"):
-        points = [
-            TrackingPointResponse.model_validate(p) for p in raw["tracking"].get("points", [])
-        ]
-        tracking = TrackingResponse(
-            tracking_id=raw["tracking"]["tracking_id"],
-            shipment_id=raw["tracking"]["shipment_id"],
-            stream_status=raw["tracking"]["stream_status"],
-            points=points,
-        )
-    if raw.get("pod"):
-        pod = ProofOfDeliveryResponse.model_validate(raw["pod"])
-
-    data = OrderTrackingResponse(shipment=shipment, tracking=tracking, pod=pod)
     return success_response(data, "Tracking info retrieved successfully")

@@ -1,0 +1,81 @@
+{#
+  Fleet-level rail. A dashboard spans many shipments, so it reports how much work
+  each stage holds instead of claiming one stage is "current".
+#}
+{% macro fleet_pipeline_rail(pipeline, scope_label='Fleet pipeline', scope_value='A1—A4', status_note=None) %}
+  <section class="sf-stage-shell sf-stage-shell--compact" aria-label="Workload by stage">
+    <div class="sf-stage-context">
+      <div>
+        <span class="sf-data-label">{{ scope_label }}</span>
+        <strong class="sf-data-id">{{ scope_value }}</strong>
+      </div>
+      {% if status_note %}<span class="sf-stage-status">{{ status_note }}</span>{% endif %}
+    </div>
+    <ol class="sf-stage-rail sf-pipeline-rail">
+      {% for stage in pipeline %}
+        <li class="sf-stage {% if stage.count %}is-loaded{% else %}is-pending{% endif %}">
+          <span class="sf-stage-code">{{ stage.code }}</span>
+          <span class="sf-stage-copy">
+            <strong>{{ stage.label }}</strong>
+            <small>{{ stage.count }} {{ stage.caption }}</small>
+          </span>
+          <b class="sf-stage-count" aria-hidden="true">{{ stage.count }}</b>
+        </li>
+      {% endfor %}
+    </ol>
+  </section>
+{% endmacro %}
+
+{% macro shipment_stage_rail(order=None, shipment=None, payment=None, active='auto', compact=false) %}
+  {% set order_status = order.status if order else '' %}
+  {% if active != 'auto' %}
+    {% set active_stage = active %}
+  {% elif order_status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION', 'REJECTED', 'CREATED', ''] %}
+    {% set active_stage = 'a1' %}
+  {% elif order_status == 'APPROVED_PENDING_PAYMENT' %}
+    {% set active_stage = 'a2' %}
+  {% elif order_status == 'CONFIRMED_FOR_DISPATCH' %}
+    {% set active_stage = 'a3' %}
+  {% else %}
+    {% set active_stage = 'a4' %}
+  {% endif %}
+  {% set a1_done = order_status in ['APPROVED_PENDING_PAYMENT', 'CONFIRMED_FOR_DISPATCH', 'DISPATCHED', 'COMPLETED'] %}
+  {% set a2_done = order_status in ['CONFIRMED_FOR_DISPATCH', 'DISPATCHED', 'COMPLETED'] %}
+  {% set a3_done = order_status in ['DISPATCHED', 'COMPLETED'] %}
+  {% set a4_done = order_status == 'COMPLETED' %}
+  {% set contextual_shipment_id = shipment.shipment_id if shipment else (order.shipment_id if order and order.shipment_id is defined else none) %}
+  {% set contextual_payment_id = payment.payment_id if payment else none %}
+  <section class="sf-stage-shell{% if compact %} sf-stage-shell--compact{% endif %}" aria-label="Shipment workflow">
+    <div class="sf-stage-context">
+      <div>
+        <span class="sf-data-label">{{ 'Shipment workflow' if contextual_shipment_id else ('Payment record' if contextual_payment_id else ('Order workflow' if order else 'SmartFleet workflow')) }}</span>
+        <strong class="sf-data-id">{{ ('SHP-' ~ contextual_shipment_id) if contextual_shipment_id else (('PAY-' ~ contextual_payment_id) if contextual_payment_id else (('ORD-' ~ order.order_id) if order else 'A1—A4')) }}</strong>
+      </div>
+      {% if order %}
+        <span class="sf-stage-status">{{ order.status|status_label }}</span>
+      {% endif %}
+    </div>
+    <ol class="sf-stage-rail">
+      <li class="sf-stage {% if a1_done %}is-complete{% elif active_stage == 'a1' %}is-active{% else %}is-pending{% endif %}">
+        <span class="sf-stage-code">A1</span>
+        <span class="sf-stage-copy"><strong>Order &amp; assessment</strong><small>{% if a1_done %}Complete{% elif active_stage == 'a1' %}Current stage{% else %}Pending{% endif %}</small></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5h6M9 9h6M9 13h4M7 3h10a2 2 0 0 1 2 2v16H5V5a2 2 0 0 1 2-2Z"/></svg>
+      </li>
+      <li class="sf-stage {% if a2_done %}is-complete{% elif active_stage == 'a2' %}is-active{% else %}is-pending{% endif %}">
+        <span class="sf-stage-code">A2</span>
+        <span class="sf-stage-copy"><strong>Payment</strong><small>{% if a2_done %}Complete{% elif active_stage == 'a2' %}Current stage{% else %}Pending{% endif %}</small></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 15h3"/></svg>
+      </li>
+      <li class="sf-stage {% if a3_done %}is-complete{% elif active_stage == 'a3' %}is-active{% else %}is-pending{% endif %}">
+        <span class="sf-stage-code">A3</span>
+        <span class="sf-stage-copy"><strong>Dispatch</strong><small>{% if a3_done %}Complete{% elif active_stage == 'a3' %}Current stage{% else %}Pending{% endif %}</small></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      </li>
+      <li class="sf-stage {% if a4_done %}is-complete{% elif active_stage == 'a4' %}is-active{% else %}is-pending{% endif %}">
+        <span class="sf-stage-code">A4</span>
+        <span class="sf-stage-copy"><strong>Tracking &amp; POD</strong><small>{% if a4_done %}Complete{% elif active_stage == 'a4' %}Current stage{% else %}Pending{% endif %}</small></span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h11a2 2 0 0 1 2 2v7M8 7h7M8 11h4"/><path d="m14 18 2 2 5-6"/></svg>
+      </li>
+    </ol>
+  </section>
+{% endmacro %}

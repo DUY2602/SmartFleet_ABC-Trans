@@ -1,5 +1,4 @@
 import logging
-import secrets
 
 from flask import (
     Blueprint,
@@ -8,7 +7,6 @@ from flask import (
     redirect,
     render_template,
     request,
-    session,
     url_for,
 )
 
@@ -18,6 +16,7 @@ from frontend.security import csrf_is_valid, is_authenticated, login_user, logou
 logger = logging.getLogger(__name__)
 
 auth_bp = Blueprint("auth", __name__)
+ALLOWED_ROLES = {"admin", "customer", "driver"}
 
 
 def _api() -> ApiClient:
@@ -41,10 +40,13 @@ def login():
             error = "Email and password are required."
             return render_template("auth/login.html", error=error)
 
-        result = _api().post("/api/v1/auth/login", json={
-            "email": email,
-            "password": password,
-        })
+        result = _api().post(
+            "/api/v1/auth/login",
+            json={
+                "email": email,
+                "password": password,
+            },
+        )
         if not result.success:
             if result.error_code == "ACCOUNT_NOT_FOUND":
                 error = "Account not found. Please register first."
@@ -59,9 +61,20 @@ def login():
             return render_template("auth/login.html", error=error)
 
         user_id = result.data.get("user_id")
-        name = result.data.get("name", "")
-        role = result.data.get("role", "customer")
+        name = result.data.get("name")
+        role = result.data.get("role")
         driver_id = result.data.get("driver_id")
+        valid_driver = role != "driver" or isinstance(driver_id, int)
+        if (
+            not isinstance(user_id, int)
+            or user_id <= 0
+            or not isinstance(name, str)
+            or not name.strip()
+            or role not in ALLOWED_ROLES
+            or not valid_driver
+        ):
+            error = "The service returned an invalid response. Please try again later."
+            return render_template("auth/login.html", error=error), 503
 
         login_user(user_id, name, role, driver_id=driver_id)
         flash(f"Welcome back, {name}.", "success")
@@ -102,13 +115,16 @@ def register():
             422,
         )
 
-    result = _api().post("/api/v1/customers", json={
-        "name": name,
-        "email": email,
-        "password": password,
-        "account_class": "INDIVIDUAL",
-        "credit_limit": 0,
-    })
+    result = _api().post(
+        "/api/v1/customers",
+        json={
+            "name": name,
+            "email": email,
+            "password": password,
+            "account_class": "INDIVIDUAL",
+            "credit_limit": 0,
+        },
+    )
     if not result.success:
         if result.error_code == "VALIDATION_ERROR" and isinstance(result.data, list):
             for detail in result.data:
@@ -118,7 +134,11 @@ def register():
                     if isinstance(loc, list) and loc and isinstance(msg, str):
                         field_errors.setdefault(str(loc[-1]), []).append(msg)
         if not field_errors:
-            field_errors["name"] = [result.message]
+            field_errors["name"] = [
+                "The service could not create the account. Please try again later."
+                if result.error_code in {"DATABASE_ERROR", "INTERNAL_SERVER_ERROR"}
+                else result.message
+            ]
         return (
             render_template("auth/register.html", form_values=values, field_errors=field_errors),
             422,
@@ -130,6 +150,8 @@ def register():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
+    if not csrf_is_valid():
+        return render_template("error.html", message="The form expired. Please try again."), 400
     logout_user()
     flash("You have been logged out.", "info")
     return redirect(url_for("auth.login"))

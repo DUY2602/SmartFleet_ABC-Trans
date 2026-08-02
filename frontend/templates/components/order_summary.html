@@ -1,0 +1,74 @@
+{#
+  Shared context panel. Payment, tracking and confirmation screens all ask an operator
+  to act on a shipment, so each one must show what that shipment actually is.
+#}
+{#
+  `show_amount` must stay opt-in: a screen that never loaded the assessment cannot
+  claim the order is unpriced.
+#}
+{% macro order_summary(order, amount=None, amount_label='Assessed price', method=None, title='Shipment summary', show_amount=true) -%}
+  {% set snapshot = (order.search_criteria_snapshot or {}) if order else {} %}
+  <aside class="sf-order-summary" aria-label="{{ title }}">
+    <header>
+      <span class="sf-data-label">{{ title }}</span>
+      <strong class="sf-data-id">ORD-{{ order.order_id }}</strong>
+    </header>
+
+    <div class="sf-summary-route">
+      <div class="sf-route-node is-pickup">
+        <span aria-hidden="true">A</span>
+        <div>
+          <small>Pickup</small>
+          <p>{{ snapshot.get('pickup_location') or order.pickup_location_extracted or 'Not specified' }}</p>
+        </div>
+      </div>
+      <div class="sf-route-node is-dropoff">
+        <span aria-hidden="true">B</span>
+        <div>
+          <small>Drop-off</small>
+          <p>{{ snapshot.get('dropoff_location') or 'Not specified' }}</p>
+        </div>
+      </div>
+    </div>
+
+    <dl class="sf-summary-facts">
+      <div>
+        <dt>Service</dt>
+        <dd>{{ (snapshot.get('service_type') or 'Standard')|replace('_', ' ')|title }}</dd>
+      </div>
+      <div>
+        <dt>Goods</dt>
+        <dd>{{ (snapshot.get('goods_type') or 'General')|replace('_', ' ')|title }}</dd>
+      </div>
+      <div>
+        <dt>Weight</dt>
+        <dd>{{ snapshot.get('weight_kg')|format_number }} kg</dd>
+      </div>
+      <div>
+        <dt>Volume</dt>
+        <dd>{{ snapshot.get('volume_m3')|format_number }} m³</dd>
+      </div>
+    </dl>
+
+    {% if method %}
+      <div class="sf-summary-method">
+        <dt>Payment method</dt>
+        <dd>{{ method.method_type|method_label }}</dd>
+      </div>
+    {% endif %}
+
+    {% if show_amount %}
+      {% if amount is not none %}
+        <div class="sf-summary-total">
+          <span>{{ amount_label }}</span>
+          <strong>${{ '%.2f'|format(amount|float) }}</strong>
+        </div>
+      {% else %}
+        <div class="sf-summary-total is-unpriced">
+          <span>{{ amount_label }}</span>
+          <strong>Not yet assessed</strong>
+        </div>
+      {% endif %}
+    {% endif %}
+  </aside>
+{%- endmacro %}

@@ -1,43 +1,46 @@
 {% extends "base.html" %}
-{% block title %}Login{% endblock %}
-
+{% block title %}Sign in — SmartFleet{% endblock %}
 {% block content %}
-  <div class="flex min-h-[calc(100vh-5rem)] items-center justify-center px-4 py-12">
-    <div class="w-full max-w-md">
-      <div class="rounded-[2rem] border border-white/70 bg-white p-8 shadow-sm sm:p-10">
-        <div class="text-center">
-          <div class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-800 text-white shadow-glow">
-            <span class="text-lg font-extrabold tracking-[0.18em]">SF</span>
-          </div>
-          <h1 class="mt-4 font-display text-2xl font-bold tracking-tight text-ink-950">Welcome back</h1>
-          <p class="mt-2 text-sm text-ink-600">Sign in to SmartFleet Logistics</p>
-        </div>
-
-        {% if error %}
-          <div class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">{{ error }}</div>
-        {% endif %}
-
-        <form method="post" class="mt-6 grid gap-5 js-protected-form" novalidate>
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="email">Email</label>
-            <input class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="email" name="email" type="email" autocomplete="email" placeholder="you@company.vn" required>
-          </div>
-
-          <div class="grid gap-2">
-            <label class="text-sm font-semibold text-ink-800" for="password">Password</label>
-            <input class="w-full rounded-2xl border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">
-          </div>
-
-          <button class="inline-flex w-full items-center justify-center rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Sign in</button>
-        </form>
-
-        <p class="mt-6 text-center text-sm text-ink-600">
-          New to SmartFleet?
-          <a class="font-semibold text-brand-800 hover:underline" href="{{ url_for('auth.register') }}">Create an account</a>
-        </p>
+<section class="sf-auth-shell">
+  <div class="sf-auth-story">
+    <div>
+      <h1>Return to the shipment chain.</h1>
+      <p>Sign in to the role-specific console for order assessment, payment, dispatch, tracking and proof of delivery.</p>
+    </div>
+    <ol>
+      <li><span>A1</span><strong>Order &amp; assessment</strong></li>
+      <li><span>A2</span><strong>Payment</strong></li>
+      <li><span>A3</span><strong>Dispatch</strong></li>
+      <li><span>A4</span><strong>Tracking &amp; POD</strong></li>
+    </ol>
+    <small>Access is limited by customer, administrator and driver role.</small>
+  </div>
+  <div class="sf-auth-form-wrap">
+    <div class="sf-auth-form">
+      <div class="sf-auth-form-head">
+        <h2>Welcome back</h2>
+        <p>Use the account assigned to your SmartFleet role.</p>
       </div>
+      {% if error %}
+        <div class="sf-form-alert" role="alert">
+          <strong>Sign-in needs attention</strong>
+          <span>{{ error }}</span>
+        </div>
+      {% endif %}
+      <form method="post" class="mt-7 grid gap-5 js-protected-form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div>
+          <label class="sf-field-label" for="email">Email</label>
+          <input class="sf-field" id="email" name="email" type="email" autocomplete="email" placeholder="you@company.vn" required>
+        </div>
+        <div>
+          <label class="sf-field-label" for="password">Password</label>
+          <input class="sf-field" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">
+        </div>
+        <button class="sf-auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+      </form>
+      <p class="mt-6 text-sm text-ink-600">New to SmartFleet? <a class="font-semibold text-accent-700 hover:underline" href="{{ url_for('auth.register') }}">Create an account</a></p>
     </div>
   </div>
+</section>
 {% endblock %}

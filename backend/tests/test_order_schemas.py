@@ -101,15 +101,21 @@ def test_non_positive_ids_are_rejected(field: str, value: int) -> None:
 def test_negative_credit_limit_is_rejected() -> None:
     with pytest.raises(ValidationError):
         CustomerCreateRequest(
-            name="Customer", email="test@example.vn", password="password",
-            account_class="B2B", credit_limit=-1,
+            name="Customer",
+            email="test@example.vn",
+            password="password",
+            account_class="B2B",
+            credit_limit=-1,
         )
 
 
 def test_customer_name_is_trimmed() -> None:
     request = CustomerCreateRequest(
-        name="  Example Customer  ", email="test@example.vn", password="password",
-        account_class="INDIVIDUAL", credit_limit=0,
+        name="  Example Customer  ",
+        email="test@example.vn",
+        password="password",
+        account_class="INDIVIDUAL",
+        credit_limit=0,
     )
 
     assert request.name == "Example Customer"
@@ -118,6 +124,9 @@ def test_customer_name_is_trimmed() -> None:
 def test_blank_customer_name_is_rejected() -> None:
     with pytest.raises(ValidationError):
         CustomerCreateRequest(
-            name="   ", email="test@example.vn", password="password",
-            account_class="INDIVIDUAL", credit_limit=0,
+            name="   ",
+            email="test@example.vn",
+            password="password",
+            account_class="INDIVIDUAL",
+            credit_limit=0,
         )

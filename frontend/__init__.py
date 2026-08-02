@@ -5,7 +5,7 @@ from werkzeug.exceptions import HTTPException
 
 from frontend.api_client import ApiClient
 from frontend.config import DEVELOPMENT_SECRET_KEY, Config
-from frontend.filters import format_datetime, format_number, status_label
+from frontend.filters import format_datetime, format_number, method_label, status_label
 from frontend.routes import main_bp
 from frontend.security import get_csrf_token, is_authenticated
 
@@ -60,6 +60,7 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.add_template_filter(format_datetime, "format_datetime")
     app.add_template_filter(format_number, "format_number")
     app.add_template_filter(status_label, "status_label")
+    app.add_template_filter(method_label, "method_label")
     app.jinja_env.globals["csrf_token"] = get_csrf_token
     app.jinja_env.globals["is_authenticated"] = is_authenticated
     app.jinja_env.globals["get_current_user"] = _jinja_current_user

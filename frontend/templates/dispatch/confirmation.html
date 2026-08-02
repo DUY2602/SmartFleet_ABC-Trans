@@ -1,23 +1,31 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% from "components/lifecycle_timeline.html" import lifecycle_timeline %}
 {% block title %}Dispatch confirmed{% endblock %}
 
 {% block content %}
-  <div class="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
-    <div class="rounded-[2rem] border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm">
+  {{ shipment_stage_rail(order=order, shipment=dispatch.shipment if dispatch else none, active='a3', compact=true) }}
+  <div class="sf-task-page sf-task-page--narrow">
+    <div class="rounded-xl border {{ 'border-rose-200 bg-rose-50' if api_error else 'border-emerald-200 bg-emerald-50' }} p-8 text-center shadow-soft">
       <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500 text-white">
         <svg class="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="20 6 9 17 4 12" />
         </svg>
       </div>
-      <h1 class="mt-4 font-display text-3xl font-bold tracking-tight text-emerald-950">Dispatch confirmed</h1>
-      <p class="mt-2 text-sm leading-7 text-emerald-800">
-        Order <strong>#{{ order.order_id }}</strong> has been dispatched.
-      </p>
+      <h1 class="mt-4 sf-display-title {{ 'text-rose-950' if api_error else 'text-emerald-950' }}">{{ 'Dispatch unavailable' if api_error else 'Dispatch confirmed' }}</h1>
+      {% if api_error %}
+        <p class="mt-2 text-sm leading-7 text-rose-800">{{ api_error_message }}</p>
+      {% endif %}
+      {% if order and not api_error %}
+        <p class="mt-2 text-sm leading-7 text-emerald-800">
+          Order <strong>#{{ order.order_id }}</strong> has been dispatched.
+        </p>
+      {% endif %}
     </div>
 
     {% if order %}
-      <div class="mt-6 grid gap-4 rounded-[2rem] border border-white/70 bg-white p-6 shadow-sm sm:grid-cols-2">
+      <div class="mt-6 grid gap-4 rounded-xl border border-white/70 bg-white p-6 shadow-soft sm:grid-cols-2">
         <div>
           <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Status</small>
           <p class="mt-1">{{ status_badge(order.status) }}</p>
@@ -37,9 +45,29 @@
       </div>
     {% endif %}
 
+    {% if dispatch and dispatch.assignment %}
+      <div class="mt-6 grid gap-4 rounded-xl border border-white/70 bg-white p-6 shadow-soft sm:grid-cols-3">
+        <div>
+          <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Vehicle</small>
+          <p class="mt-1 font-semibold text-ink-950">{{ dispatch.vehicle.plate_number }}</p>
+        </div>
+        <div>
+          <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Driver</small>
+          <p class="mt-1 font-semibold text-ink-950">{{ dispatch.driver.full_name }}</p>
+        </div>
+        <div>
+          <small class="text-xs font-semibold uppercase tracking-[0.12em] text-ink-500">Shipment</small>
+          <p class="mt-1 font-semibold text-ink-950">#{{ dispatch.shipment.shipment_id }}</p>
+        </div>
+      </div>
+    {% endif %}
+
     <div class="mt-6 flex flex-wrap gap-3">
-      <a class="inline-flex rounded-full bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">View tracking</a>
-      <a class="rounded-full px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Back to orders</a>
+      {% if order and not api_error %}
+        <a class="inline-flex rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Start tracking</a>
+      {% endif %}
+      <a class="rounded-lg px-4 py-3 text-sm font-semibold text-ink-600 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Back to orders</a>
     </div>
   </div>
 {% endblock %}
+  {% if timeline %}<div class="sf-task-page">{{ lifecycle_timeline(timeline, 'Dispatch in the connected lifecycle') }}</div>{% endif %}

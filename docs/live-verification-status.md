@@ -1,30 +1,21 @@
 # Live Supabase Verification Status
 
-**Decision: SKIPPED — manual non-production setup required.**
+**Decision: PASSED — controlled development Supabase verification completed 31 July 2026.**
 
-The live-verification gate was checked on 2026-07-22:
+The server-side secret loaded successfully and protected tables returned HTTP 200. No credential
+value was printed or recorded. The live result was:
 
-- `.env` does not exist.
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are not present in the process environment.
-- No non-production Supabase target can be confirmed.
-- No database safety/ownership confirmation can be made.
-- No credential-bearing tooling was configured.
+- Seeded admin, customer, and driver login: 200.
+- A1: `ORD-12` created and approved.
+- A2: `PAY-8` paid and receipt 4 issued.
+- A3: assignment 5 created with vehicle 1 and driver 1, producing `SHP-4`.
+- A4: tracking 3, valid point 26, invalid GPS 422, delivered milestone, POD 2.
+- Final order status: `COMPLETED`.
+- Foreign customer and unassigned driver: 403.
+- Admin UI showed `PAY-8` on the receipt and `SHP-4` on the tracking workflow.
 
-Therefore schema application, seed execution, RPC inspection, and live A1 requests were not run.
-This is an environment limitation, not an application failure, and no credential value was printed
-or requested.
+## Remaining evidence path
 
-## Safe manual path
-
-1. Create or identify a disposable development/test Supabase project and confirm it contains no
-   unrelated important data.
-2. Copy `.env.example` to `.env` and set only server-side values. Keep `.env` ignored.
-3. Run `backend/supabase/schema.sql`, then `backend/supabase/seed.sql` in the Supabase SQL editor.
-4. Verify the 15 tables, deterministic seed rows, nullable assessment reason, RPC names, and
-   identity sequences.
-5. Start FastAPI and execute the controlled cases in `docs/evidence/demo-script.md` and
-   `docs/database-readiness.md`.
-6. Capture only non-sensitive evidence and remove temporary verification records where safe.
-
-Do not use production credentials, print keys, reset unrelated tables, or mark this document as live
-verified without actual PostgreSQL results.
+1. Capture the completed order, receipt, shipment, tracking point, POD, and role-denial states.
+2. Capture Gateway three-failure, COD/Postpaid, validation, and unavailable-resource variants.
+3. Keep the server secret out of screenshots, logs, ZIP files, source control, and report content.

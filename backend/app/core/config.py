@@ -10,9 +10,7 @@ class Settings(BaseSettings):
     api_v1_prefix: str = Field(default="/api/v1", validation_alias="API_V1_PREFIX")
     backend_host: str = Field(default="127.0.0.1", validation_alias="BACKEND_HOST")
     backend_port: int = Field(default=8000, validation_alias="BACKEND_PORT")
-    frontend_url: str = Field(
-        default="http://127.0.0.1:5000", validation_alias="FRONTEND_URL"
-    )
+    frontend_url: str = Field(default="http://127.0.0.1:5000", validation_alias="FRONTEND_URL")
     supabase_url: str | None = Field(default=None, validation_alias="SUPABASE_URL")
     supabase_service_role_key: str | None = Field(
         default=None, validation_alias="SUPABASE_SERVICE_ROLE_KEY"
