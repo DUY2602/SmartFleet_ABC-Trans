@@ -40,6 +40,32 @@ def _failure_status(result: ApiResult) -> int:
     return 503
 
 
+def _resource_view(vehicles: list[dict], drivers: list[dict]) -> dict[str, list[dict]]:
+    def remaining_capacity(vehicle: dict) -> tuple[float, str]:
+        try:
+            spare = float(vehicle.get("remaining_capacity_volume", float("inf")))
+        except (TypeError, ValueError):
+            spare = float("inf")
+        return spare, str(vehicle.get("plate_number", ""))
+
+    eligible_vehicles = sorted(
+        [vehicle for vehicle in vehicles if vehicle.get("eligible") is True],
+        key=remaining_capacity,
+    )
+    eligible_drivers = sorted(
+        [driver for driver in drivers if driver.get("eligible") is True],
+        key=lambda driver: str(driver.get("full_name", "")),
+    )
+    return {
+        "eligible_vehicles": eligible_vehicles,
+        "ineligible_vehicles": [
+            vehicle for vehicle in vehicles if vehicle.get("eligible") is not True
+        ],
+        "eligible_drivers": eligible_drivers,
+        "ineligible_drivers": [driver for driver in drivers if driver.get("eligible") is not True],
+    }
+
+
 @dispatch_bp.route("/<int:order_id>/assign", methods=["GET", "POST"])
 def assign(order_id: int):
     api = _api()
@@ -83,6 +109,8 @@ def assign(order_id: int):
             api_error_message=invalid.message,
         ), 503
 
+    resource_view = _resource_view(vehicles, drivers)
+
     if request.method == "GET":
         return (
             render_template(
@@ -94,6 +122,7 @@ def assign(order_id: int):
                 api_error=None,
                 api_error_message=None,
                 form_values={},
+                **resource_view,
             ),
             200,
         )
@@ -143,6 +172,7 @@ def assign(order_id: int):
                 ),
                 api_error_message="Select both a vehicle and a driver.",
                 form_values=values,
+                **resource_view,
             ),
             422,
         )
@@ -160,6 +190,7 @@ def assign(order_id: int):
                 api_error=result,
                 api_error_message=_safe_error_message(result),
                 form_values=values,
+                **resource_view,
             ),
             _failure_status(result),
         )

@@ -223,7 +223,9 @@ def test_add_point_requires_stream_and_valid_coordinates(flask_client, stub_api)
     )
 
     assert no_stream.status_code == 302
-    assert invalid.status_code == 302
+    assert invalid.status_code == 422
+    assert b'value="91"' in invalid.data
+    assert b"The point was not added" in invalid.data
     assert not any("/points" in call["path"] for call in stub_api.calls)
 
 
@@ -246,6 +248,32 @@ def test_add_point_uses_tracking_id(flask_client, stub_api):
 
     assert response.status_code == 302
     assert stub_api.calls[-1]["path"] == "/api/v1/trackings/5/points"
+
+
+def test_tracking_page_restores_device_gps_capture_and_map(flask_client, stub_api):
+    data = tracking_data()
+    data["tracking"] = {
+        "tracking_id": 5,
+        "stream_status": "LIVE",
+        "points": [
+            {
+                "point_id": 1,
+                "latitude": 10.8231,
+                "longitude": 106.6297,
+                "timestamp": "2026-08-02T09:00:00+00:00",
+            }
+        ],
+    }
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(tracking=data)))
+
+    response = flask_client.get("/tracking/9")
+
+    assert response.status_code == 200
+    assert b'id="capture-device-location"' in response.data
+    assert b'id="tracking-map"' in response.data
+    assert b"Use current location" in response.data
+    assert b"tracking_map.js" in response.data
+    assert b"leaflet@1.9.4" in response.data
 
 
 def test_milestone_validation_and_update_use_shipment_id(flask_client, stub_api):

@@ -185,6 +185,62 @@ components:
 
 ## Overview
 
+### Final polish direction — Calm Logistics Control
+
+The 2 August 2026 final pass keeps the connected route and precise record identity from the Fleet
+Telematics Console exploration, but deliberately reduces its visual volume. The final interface is
+not an industrial-theme showcase: it is a calm logistics product in which status, reason, and next
+action are understood before decorative system character.
+
+When this section conflicts with the earlier visual exploration below, this final direction and
+the tokens in `frontend/static/css/app.css` / `tailwind.src.css` are authoritative:
+
+| Token role | Final value | Use |
+|---|---|---|
+| Canvas | `#f6f7f9` | Calm application background |
+| Surface | `#ffffff` | Forms, task panels, tables |
+| Navy | `#0f1b2d` | Global navigation and structural framing |
+| Primary blue | `#2563eb` | One dominant action, links, current progress |
+| Success green | `#15803d` | Paid, delivered, completed only |
+| Attention amber | `#b45309` | Pending, clarification, recoverable blocking |
+| Danger red | `#b91c1c` | Rejected, failed, destructive or terminal states |
+| Border | `#dde2e9` | Dividers and resting containers |
+| Focus | blue 2 px outline / 4 px ring | Keyboard and form focus |
+
+Final composition rules:
+
+- Dashboards show one dominant role-prioritised action, followed by compact counts and supporting
+  queues. They do not repeat a full lifecycle timeline.
+- Customer and driver pages use plain-language headings. Administrator pages retain greater data
+  density without giving ineligible or empty work equal prominence.
+- The four-stage rail is compact on operational pages. The seven-step audit history is disclosed
+  on request so it remains available without blocking the user task.
+- Driver actions stack vertically and the current primary action becomes a sticky 44+ px mobile
+  control. The new-order submit action follows the same mobile reach principle.
+- Barlow Condensed remains a distinctive landing/brand voice; Source Sans 3 is the dominant
+  operational heading and body face.
+- Earlier chartreuse and safety-orange guidance below records the design history. Those colours are
+  no longer the final primary/success/current-state implementation.
+
+### A4 live route refinement
+
+Tracking is a map-first operational surface rather than a dark coordinate diagram. Recorded GPS
+points use a calm OpenStreetMap/Leaflet canvas, blue route line, distinct start/latest markers,
+compact route metrics, and a local schematic fallback. Drivers request device location explicitly;
+permission, locating, success, timeout, unavailable and manual-entry states remain visible and
+keyboard accessible. A location is not persisted until the driver confirms **Save GPS point**.
+
+### A3 compact assignment refinement
+
+Dispatch assignment prioritises completion speed over inventory enumeration. Readiness counts and
+blocking conditions appear before selection; the three lowest-spare-capacity eligible vehicles form
+a ranked, keyboard-accessible shortlist with the non-binding best fit selected by default. Remaining
+vehicles live in a searchable, internally scrolling fleet disclosure instead of a long dropdown or
+page-length table. Long rejection lists remain collapsed into bounded diagnostic disclosures.
+When either resource type has zero eligible records, the empty select and inactive submit action are
+replaced by a clear blocker with refresh/recovery navigation. Backend validation remains
+authoritative for every assignment.
+
 **Creative North Star: "Route Tape Command Center"**
 
 SmartFleet is an operational console, not a generic logistics SaaS dashboard. Its defining visual

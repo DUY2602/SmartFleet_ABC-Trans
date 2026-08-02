@@ -1,13 +1,14 @@
 {% macro lifecycle_timeline(stages, title='Order lifecycle') -%}
-<section class="sf-lifecycle" aria-labelledby="sf-lifecycle-title">
-  <div class="sf-lifecycle-head">
+<details class="sf-lifecycle">
+  <summary class="sf-lifecycle-head">
     <div>
-      <h2 id="sf-lifecycle-title">{{ title }}</h2>
-      <p>One connected record across A1–A4. Future stages explain what must happen first.</p>
+      <h2>{{ title }}</h2>
+      <p>Open the detailed order, payment, dispatch, tracking, POD and completion history.</p>
     </div>
-    <div class="sf-lifecycle-legend" aria-label="Timeline legend">
-      <span class="is-completed">Completed</span><span class="is-current">Current</span><span class="is-blocked">Blocked</span>
-    </div>
+    <span class="sf-lifecycle-toggle">View history</span>
+  </summary>
+  <div class="sf-lifecycle-legend" aria-label="Timeline legend">
+    <span class="is-completed">Completed</span><span class="is-current">Current</span><span class="is-blocked">Blocked</span>
   </div>
   <ol class="sf-lifecycle-track">
     {% for stage in stages %}
@@ -30,14 +31,14 @@
       </li>
     {% endfor %}
   </ol>
-</section>
+</details>
 {%- endmacro %}
 
 {% macro payment_attempt_ledger(attempts, payment) -%}
 <section class="sf-attempt-ledger" aria-labelledby="attempt-ledger-title">
   <div>
-    <h3 id="attempt-ledger-title">Payment attempt ledger</h3>
-    <p>The existing gateway simulation permits no more than three attempts.</p>
+    <h3 id="attempt-ledger-title">Gateway attempts</h3>
+    <p>Attempt {{ payment.attempt_count if payment and payment.attempt_count else 0 }} of 3. This is a simulated payment flow; no external bank is contacted.</p>
   </div>
   <ol>
     {% for attempt in attempts %}
@@ -48,6 +49,6 @@
       </li>
     {% endfor %}
   </ol>
-  {% if payment and payment.updated_at %}<p class="sf-attempt-note">Last payment record update: <time datetime="{{ payment.updated_at }}">{{ payment.updated_at|format_datetime }}</time>. Per-attempt timestamps are not stored by the current schema.</p>{% endif %}
+  {% if payment and payment.updated_at %}<p class="sf-attempt-note">Payment record last updated <time datetime="{{ payment.updated_at }}">{{ payment.updated_at|format_datetime }}</time>.</p>{% endif %}
 </section>
 {%- endmacro %}

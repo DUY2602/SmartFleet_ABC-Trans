@@ -1,8 +1,10 @@
 {% macro status_badge(status) -%}
-  {% if status in ['APPROVED_PENDING_PAYMENT', 'CONFIRMED_FOR_DISPATCH', 'DISPATCHED', 'COMPLETED', 'PAID', 'DELIVERED'] %}
+  {% if status in ['COMPLETED', 'PAID', 'DELIVERED'] %}
+    {% set badge_classes = 'bg-success-100 text-success-500 ring-success-500/25' %}
+  {% elif status in ['APPROVED_PENDING_PAYMENT', 'PENDING_CLARIFICATION', 'PENDING_APPROVAL', 'PENDING'] %}
+    {% set badge_classes = 'bg-warning-100 text-warning-500 ring-warning-500/25' %}
+  {% elif status in ['CONFIRMED_FOR_DISPATCH', 'DISPATCHED', 'PICKED_UP', 'IN_TRANSIT'] %}
     {% set badge_classes = 'bg-signal-100 text-signal-700 ring-signal-300' %}
-  {% elif status in ['PENDING_CLARIFICATION', 'PENDING_APPROVAL', 'PENDING', 'PICKED_UP'] %}
-    {% set badge_classes = 'bg-accent-100 text-accent-700 ring-accent-200' %}
   {% elif status in ['REJECTED', 'FAILED', 'DELIVERY_FAILED'] %}
     {% set badge_classes = 'bg-danger-100 text-danger-500 ring-danger-500/30' %}
   {% else %}

@@ -1,75 +1,219 @@
 {% extends "base.html" %}
 {% from "components/stage_rail.html" import shipment_stage_rail %}
 {% from "components/status_badge.html" import status_badge %}
-{% block title %}Dispatch resource intelligence{% endblock %}
+{% block title %}Assign dispatch resources{% endblock %}
 
 {% block content %}
 {{ shipment_stage_rail(order=order, active='a3') }}
-<main class="sf-task-page">
+<main class="sf-task-page sf-dispatch-page">
   <header class="sf-page-heading">
-    <div><h1>Dispatch resource intelligence</h1><p>{% if order %}<code>ORD-{{ order.order_id }}</code> — select only resources that satisfy the existing A3 guards.{% else %}Resource context unavailable.{% endif %}</p></div>
+    <div>
+      <span>A3 · Dispatch</span>
+      <h1>Assign vehicle and driver</h1>
+      <p>{% if order %}<code>ORD-{{ order.order_id }}</code> · choose an eligible pair for this shipment.{% else %}Resource context unavailable.{% endif %}</p>
+    </div>
     <a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Back to Action Centre</a>
   </header>
 
   {% if api_error %}
-    <div class="sf-recovery-banner" role="alert"><div><strong>Resources could not load</strong><p>{{ api_error_message }} No assignment was created.</p></div><a href="{{ url_for('dispatch.assign', order_id=order.order_id if order else request.view_args.order_id) }}">Retry resource check</a></div>
+    <div class="sf-recovery-banner" role="alert">
+      <div><strong>Assignment needs attention</strong><p>{{ api_error_message }} No resource was reserved.</p></div>
+      <a href="{{ url_for('dispatch.assign', order_id=order.order_id if order else request.view_args.order_id) }}">Refresh resources</a>
+    </div>
   {% endif %}
 
   {% if order and intelligence %}
-    <section class="sf-cargo-manifest" aria-labelledby="cargo-manifest-title">
-      <div><h2 id="cargo-manifest-title">Cargo and branch guard</h2><p>Capacity eligibility uses cargo volume, matching the existing backend rule. Weight remains visible operational context.</p></div>
+    <section class="sf-dispatch-context" aria-labelledby="dispatch-context-title">
+      <div class="sf-dispatch-context-copy">
+        <span class="sf-section-kicker">Assignment context</span>
+        <h2 id="dispatch-context-title">{{ intelligence.origin_branch_name }}</h2>
+        <p>Capacity is checked against {{ intelligence.cargo_volume_m3|format_number }} m³ of cargo. Availability is refreshed when this page loads.</p>
+      </div>
       <dl>
-        <div><dt>Origin branch</dt><dd>{{ intelligence.origin_branch_name }} <code>BR-{{ intelligence.origin_branch_id }}</code></dd></div>
-        <div><dt>Cargo volume</dt><dd>{{ intelligence.cargo_volume_m3|format_number }} m³</dd></div>
-        <div><dt>Cargo weight</dt><dd>{{ intelligence.cargo_weight_kg|format_number }} kg</dd></div>
-        <div><dt>Order state</dt><dd>{{ status_badge(order.status) }}</dd></div>
+        <div><dt>Order</dt><dd><code>ORD-{{ order.order_id }}</code></dd></div>
+        <div><dt>Volume</dt><dd>{{ intelligence.cargo_volume_m3|format_number }} m³</dd></div>
+        <div><dt>Weight</dt><dd>{{ intelligence.cargo_weight_kg|format_number }} kg</dd></div>
+        <div><dt>State</dt><dd>{{ status_badge(order.status) }}</dd></div>
       </dl>
     </section>
 
     {% if order.status != 'CONFIRMED_FOR_DISPATCH' %}
       <div class="sf-rule-block" role="alert"><strong>Dispatch is blocked</strong><p>This order is {{ order.status|status_label }}. A3 requires Confirmed for dispatch.</p></div>
     {% else %}
-      <form method="post" class="sf-resource-layout js-protected-form">
+      {% set selected_vehicle_id = form_values.get('vehicle_id') or (eligible_vehicles[0].vehicle_id if eligible_vehicles else '') %}
+      {% set selected_driver_id = form_values.get('driver_id') or (eligible_drivers[0].driver_id if eligible_drivers else '') %}
+
+      <section class="sf-resource-readiness" aria-label="Resource readiness">
+        <div class="{{ 'is-ready' if eligible_vehicles else 'is-blocked' }}">
+          <span>Vehicles ready</span>
+          <strong>{{ eligible_vehicles|length }}</strong>
+          <small>{{ ineligible_vehicles|length }} unavailable</small>
+        </div>
+        <div class="{{ 'is-ready' if eligible_drivers else 'is-blocked' }}">
+          <span>Drivers ready</span>
+          <strong>{{ eligible_drivers|length }}</strong>
+          <small>{{ ineligible_drivers|length }} unavailable</small>
+        </div>
+        <div class="sf-readiness-decision {{ 'is-ready' if eligible_vehicles and eligible_drivers else 'is-blocked' }}">
+          <span>Assignment</span>
+          <strong>{{ 'Ready to create' if eligible_vehicles and eligible_drivers else 'Blocked' }}</strong>
+          <small>{{ 'Both resource guards passed' if eligible_vehicles and eligible_drivers else 'A valid vehicle and driver are required' }}</small>
+        </div>
+      </section>
+
+      {% if not eligible_vehicles or not eligible_drivers %}
+        <section class="sf-resource-blocker" role="alert">
+          <span class="sf-resource-blocker-icon" aria-hidden="true">!</span>
+          <div>
+            <span class="sf-section-kicker">Assignment unavailable</span>
+            <h2>
+              {% if not eligible_vehicles and not eligible_drivers %}No eligible vehicle or driver
+              {% elif not eligible_vehicles %}No eligible vehicle for this cargo
+              {% else %}No eligible driver at {{ intelligence.origin_branch_name }}{% endif %}
+            </h2>
+            <p>
+              {% if not eligible_drivers %}{{ ineligible_drivers|length }} driver{{ '' if ineligible_drivers|length == 1 else 's' }} were checked, but none are both available and assigned to the origin branch. {% endif %}
+              {% if not eligible_vehicles %}{{ ineligible_vehicles|length }} vehicle{{ '' if ineligible_vehicles|length == 1 else 's' }} were checked, but none passed branch, availability and capacity guards. {% endif %}
+              No assignment has been created.
+            </p>
+          </div>
+          <a class="sf-primary-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Refresh availability</a>
+        </section>
+      {% endif %}
+
+      <form method="post" class="sf-dispatch-workbench js-protected-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <section class="sf-resource-ledger" aria-labelledby="vehicle-ledger-title">
-          <header><div><h2 id="vehicle-ledger-title">Vehicle eligibility</h2><p>Capacity, branch and live availability are evaluated together.</p></div><span>{{ vehicles|selectattr('eligible')|list|length }} eligible</span></header>
-          {% if vehicles %}
-            <div class="sf-table-wrap"><table><thead><tr><th>Vehicle</th><th>Capacity vs cargo</th><th>Branch / availability</th><th>Decision</th></tr></thead><tbody>
-              {% for vehicle in vehicles %}<tr class="{{ 'is-ineligible' if not vehicle.eligible else '' }}">
-                <td><strong>{{ vehicle.plate_number }}</strong><code>VEH-{{ vehicle.vehicle_id }}</code></td>
-                {#
-                  The API clamps remaining capacity at zero, so an undersized vehicle would
-                  otherwise read as "0 m³ remaining" instead of as a shortfall.
-                #}
-                {% set shortfall = (intelligence.cargo_volume_m3|float) - (vehicle.capacity_volume|float) %}
-                <td><strong>{{ vehicle.capacity_volume|format_number }} m³</strong><small>{{ intelligence.cargo_volume_m3|format_number }} m³ required · {% if shortfall > 0 %}<b class="sf-shortfall">short by {{ shortfall|round(2) }} m³</b>{% else %}{{ vehicle.remaining_capacity_volume|format_number }} m³ spare{% endif %}</small></td>
-                <td><strong>{{ vehicle.branch_name }}</strong><small>{{ vehicle.status|status_label }}</small></td>
-                <td>{% if vehicle.eligible %}<span class="sf-eligibility is-eligible">Eligible</span>{% else %}<span class="sf-eligibility is-ineligible">Ineligible</span><ul>{% for reason in vehicle.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</td>
-              </tr>{% endfor %}
-            </tbody></table></div>
-          {% else %}<div class="sf-lane-empty"><strong>No vehicle records available</strong><p>Retry after the resource service is available.</p></div>{% endif %}
-          <label class="sf-resource-select" for="vehicle_id"><span>Eligible vehicle</span><select id="vehicle_id" name="vehicle_id" required><option value="">Select eligible vehicle</option>{% for vehicle in vehicles if vehicle.eligible %}<option value="{{ vehicle.vehicle_id }}" {% if form_values.get('vehicle_id') == vehicle.vehicle_id|string %}selected{% endif %}>{{ vehicle.plate_number }} — {{ vehicle.capacity_volume }} m³</option>{% endfor %}</select></label>
-        </section>
+        <div class="sf-resource-picker-grid">
+          <section class="sf-resource-picker" aria-labelledby="vehicle-picker-title">
+            <header>
+              <div><span class="sf-picker-step">01</span><div><h2 id="vehicle-picker-title">Choose vehicle</h2><p>Best fit uses the least spare capacity that still satisfies the cargo rule.</p></div></div>
+              <span class="sf-resource-count">{{ eligible_vehicles|length }} available</span>
+            </header>
 
-        <section class="sf-resource-ledger" aria-labelledby="driver-ledger-title">
-          <header><div><h2 id="driver-ledger-title">Driver eligibility</h2><p>Only an available driver from the origin branch may be selected.</p></div><span>{{ drivers|selectattr('eligible')|list|length }} eligible</span></header>
-          {% if drivers %}
-            <div class="sf-table-wrap"><table><thead><tr><th>Driver</th><th>Licence</th><th>Branch / availability</th><th>Decision</th></tr></thead><tbody>
-              {% for driver in drivers %}<tr class="{{ 'is-ineligible' if not driver.eligible else '' }}">
-                <td><strong>{{ driver.full_name }}</strong><code>DRV-{{ driver.driver_id }}</code></td><td><strong>{{ driver.license_class }}</strong></td><td><strong>{{ driver.branch_name }}</strong><small>{{ driver.status|status_label }}</small></td>
-                <td>{% if driver.eligible %}<span class="sf-eligibility is-eligible">Eligible</span>{% else %}<span class="sf-eligibility is-ineligible">Ineligible</span><ul>{% for reason in driver.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}</td>
-              </tr>{% endfor %}
-            </tbody></table></div>
-          {% else %}<div class="sf-lane-empty"><strong>No driver records available</strong><p>Retry after the resource service is available.</p></div>{% endif %}
-          <label class="sf-resource-select" for="driver_id"><span>Eligible driver</span><select id="driver_id" name="driver_id" required><option value="">Select eligible driver</option>{% for driver in drivers if driver.eligible %}<option value="{{ driver.driver_id }}" {% if form_values.get('driver_id') == driver.driver_id|string %}selected{% endif %}>{{ driver.full_name }} — {{ driver.license_class }}</option>{% endfor %}</select></label>
-        </section>
+            {% if eligible_vehicles %}
+              {% set top_vehicles = eligible_vehicles[:3] %}
+              {% set top_vehicle_ids = top_vehicles|map(attribute='vehicle_id')|list %}
+              <div class="sf-shortlist-heading">
+                <div><span class="sf-section-kicker">Recommended shortlist</span><strong>Top {{ top_vehicles|length }} by capacity fit</strong></div>
+                <small>Ranked by least unused volume</small>
+              </div>
+              <div class="sf-ranked-shortlist" role="radiogroup" aria-label="Recommended eligible vehicles">
+                {% for vehicle in top_vehicles %}
+                  <label class="sf-ranked-resource-card {{ 'is-best-fit' if loop.first }}" for="vehicle-short-{{ vehicle.vehicle_id }}">
+                    <input id="vehicle-short-{{ vehicle.vehicle_id }}" type="radio" name="vehicle_id" value="{{ vehicle.vehicle_id }}" data-resource-label="{{ vehicle.plate_number }}" {% if selected_vehicle_id|string == vehicle.vehicle_id|string %}checked{% endif %} required>
+                    <span class="sf-resource-rank">#{{ loop.index }}</span>
+                    <span class="sf-resource-card-copy">
+                      <span class="sf-resource-card-title"><strong>{{ vehicle.plate_number }}</strong>{% if loop.first %}<b>Best fit</b>{% endif %}</span>
+                      <code>VEH-{{ vehicle.vehicle_id }}</code>
+                    </span>
+                    <span class="sf-fit-metrics">
+                      <span><small>Capacity</small><strong>{{ vehicle.capacity_volume|format_number }} m³</strong></span>
+                      <span><small>Unused</small><strong>{{ vehicle.remaining_capacity_volume|format_number }} m³</strong></span>
+                    </span>
+                    <span class="sf-radio-indicator" aria-hidden="true"></span>
+                  </label>
+                {% endfor %}
+              </div>
 
-        <footer class="sf-assignment-submit">
-          <div><strong>Backend guard remains authoritative</strong><p>The mutation rechecks order state, capacity, branch and availability before reserving either resource.</p></div>
-          <button class="sf-signal-action" type="submit" {% if not vehicles|selectattr('eligible')|list or not drivers|selectattr('eligible')|list %}disabled{% endif %}>Create dispatch assignment</button>
+              {% if eligible_vehicles|length > 3 %}
+                <details class="sf-resource-disclosure sf-fleet-finder" {% if (selected_vehicle_id|int) not in top_vehicle_ids %}open{% endif %}>
+                  <summary>Search {{ eligible_vehicles|length - 3 }} more available vehicles</summary>
+                  <div class="sf-fleet-finder-tools">
+                    <label for="vehicle-search">Find by plate, vehicle ID or capacity</label>
+                    <input id="vehicle-search" type="search" placeholder="Example: 51C, VEH-24 or 12 m³" autocomplete="off">
+                    <span id="vehicle-search-count" aria-live="polite">{{ eligible_vehicles|length - 3 }} vehicles</span>
+                  </div>
+                  <div class="sf-fleet-results" id="vehicle-search-results">
+                    {% for vehicle in eligible_vehicles[3:] %}
+                      <label class="sf-fleet-result" for="vehicle-all-{{ vehicle.vehicle_id }}" data-vehicle-search="{{ vehicle.plate_number|lower }} veh-{{ vehicle.vehicle_id }} {{ vehicle.capacity_volume }} {{ vehicle.remaining_capacity_volume }}">
+                        <input id="vehicle-all-{{ vehicle.vehicle_id }}" type="radio" name="vehicle_id" value="{{ vehicle.vehicle_id }}" data-resource-label="{{ vehicle.plate_number }}" {% if selected_vehicle_id|string == vehicle.vehicle_id|string %}checked{% endif %} required>
+                        <span><strong>{{ vehicle.plate_number }}</strong><code>VEH-{{ vehicle.vehicle_id }}</code></span>
+                        <span><small>Capacity</small><strong>{{ vehicle.capacity_volume|format_number }} m³</strong></span>
+                        <span><small>Unused</small><strong>{{ vehicle.remaining_capacity_volume|format_number }} m³</strong></span>
+                        <span class="sf-radio-indicator" aria-hidden="true"></span>
+                      </label>
+                    {% endfor %}
+                    <p class="sf-fleet-no-results" id="vehicle-search-empty" hidden>No available vehicle matches this search.</p>
+                  </div>
+                </details>
+              {% endif %}
+            {% else %}
+              <div class="sf-picker-empty"><strong>{{ 'No vehicle records available' if not vehicles else 'No eligible vehicle' }}</strong><p>{{ 'Retry after the resource service returns vehicle data.' if not vehicles else 'Capacity, branch or availability prevents selection.' }}</p></div>
+            {% endif %}
+
+            {% if ineligible_vehicles %}
+              <details class="sf-resource-disclosure is-diagnostic">
+                <summary>Why {{ ineligible_vehicles|length }} vehicle{{ '' if ineligible_vehicles|length == 1 else 's' }} cannot be selected</summary>
+                <div class="sf-diagnostic-list">
+                  {% for vehicle in ineligible_vehicles %}
+                    <div><strong>{{ vehicle.plate_number }} <code>VEH-{{ vehicle.vehicle_id }}</code></strong><ul>{% for reason in vehicle.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+                  {% endfor %}
+                </div>
+              </details>
+            {% endif %}
+          </section>
+
+          <section class="sf-resource-picker" aria-labelledby="driver-picker-title">
+            <header>
+              <div><span class="sf-picker-step">02</span><div><h2 id="driver-picker-title">Choose driver</h2><p>Only an available driver at the origin branch may be assigned.</p></div></div>
+              <span class="sf-resource-count">{{ eligible_drivers|length }} available</span>
+            </header>
+
+            {% if eligible_drivers %}
+              {% set recommended_driver = eligible_drivers[0] %}
+              <div class="sf-recommended-resource">
+                <span>Ready at origin branch</span>
+                <strong>{{ recommended_driver.full_name }}</strong>
+                <small><code>DRV-{{ recommended_driver.driver_id }}</code> · Licence {{ recommended_driver.license_class }} · {{ recommended_driver.branch_name }}</small>
+              </div>
+              <label class="sf-quick-select" for="driver_id">
+                <span>Select available driver</span>
+                <select id="driver_id" name="driver_id" required>
+                  {% for driver in eligible_drivers %}<option value="{{ driver.driver_id }}" {% if selected_driver_id|string == driver.driver_id|string %}selected{% endif %}>{{ driver.full_name }} — Licence {{ driver.license_class }}{% if loop.first %} · Recommended{% endif %}</option>{% endfor %}
+                </select>
+              </label>
+
+              {% if eligible_drivers|length > 1 %}
+                <details class="sf-resource-disclosure">
+                  <summary>Compare all {{ eligible_drivers|length }} available drivers</summary>
+                  <div class="sf-compact-resource-list">
+                    {% for driver in eligible_drivers %}<div><strong>{{ driver.full_name }}</strong><span>Licence {{ driver.license_class }}</span><span>{{ driver.branch_name }}</span><code>DRV-{{ driver.driver_id }}</code></div>{% endfor %}
+                  </div>
+                </details>
+              {% endif %}
+            {% else %}
+              <div class="sf-picker-empty is-blocked"><strong>No available driver</strong><p>Refresh after a driver at {{ intelligence.origin_branch_name }} becomes available.</p></div>
+            {% endif %}
+
+            {% if ineligible_drivers %}
+              <details class="sf-resource-disclosure is-diagnostic">
+                <summary>Why {{ ineligible_drivers|length }} driver{{ '' if ineligible_drivers|length == 1 else 's' }} cannot be selected</summary>
+                <div class="sf-diagnostic-list">
+                  {% for driver in ineligible_drivers %}
+                    <div><strong>{{ driver.full_name }} <code>DRV-{{ driver.driver_id }}</code></strong><ul>{% for reason in driver.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+                  {% endfor %}
+                </div>
+              </details>
+            {% elif not drivers %}
+              <p class="sf-no-resource-records">No driver records available from the resource service.</p>
+            {% endif %}
+          </section>
+        </div>
+
+        <footer class="sf-assignment-bar {{ 'is-blocked' if not eligible_vehicles or not eligible_drivers }}">
+          <div>
+            <span>{{ 'Ready for authoritative validation' if eligible_vehicles and eligible_drivers else 'Waiting for eligible resources' }}</span>
+            <strong id="assignment-selection-title">{{ 'Vehicle and driver selected' if eligible_vehicles and eligible_drivers else 'Assignment cannot be created yet' }}</strong>
+            <small>{% if eligible_vehicles and eligible_drivers %}<span id="assignment-vehicle-summary">{{ eligible_vehicles[0].plate_number }}</span> + <span id="assignment-driver-summary">{{ eligible_drivers[0].full_name }}</span> · {% endif %}Backend rechecks state, capacity, branch and availability.</small>
+          </div>
+          {% if eligible_vehicles and eligible_drivers %}<button class="sf-primary-action" type="submit">Create dispatch assignment</button>{% else %}<a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Return to Action Centre</a>{% endif %}
         </footer>
       </form>
     {% endif %}
   {% endif %}
 </main>
+{% endblock %}
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ url_for('static', filename='js/dispatch_assignment.js') }}"></script>
 {% endblock %}

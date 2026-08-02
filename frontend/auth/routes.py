@@ -38,7 +38,7 @@ def login():
 
         if not email or not password:
             error = "Email and password are required."
-            return render_template("auth/login.html", error=error)
+            return render_template("auth/login.html", error=error, email=email)
 
         result = _api().post(
             "/api/v1/auth/login",
@@ -54,11 +54,11 @@ def login():
                 error = "Incorrect password."
             else:
                 error = "The service could not complete this request. Please try again later."
-            return render_template("auth/login.html", error=error)
+            return render_template("auth/login.html", error=error, email=email)
 
         if not isinstance(result.data, dict):
             error = "The service returned an invalid response. Please try again later."
-            return render_template("auth/login.html", error=error)
+            return render_template("auth/login.html", error=error, email=email)
 
         user_id = result.data.get("user_id")
         name = result.data.get("name")
@@ -74,7 +74,7 @@ def login():
             or not valid_driver
         ):
             error = "The service returned an invalid response. Please try again later."
-            return render_template("auth/login.html", error=error), 503
+            return render_template("auth/login.html", error=error, email=email), 503
 
         login_user(user_id, name, role, driver_id=driver_id)
         flash(f"Welcome back, {name}.", "success")

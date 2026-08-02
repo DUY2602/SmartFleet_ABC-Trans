@@ -144,8 +144,30 @@ def view_tracking(order_id: int):
                 if not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
                     raise ValueError
             except (TypeError, ValueError):
-                flash("Enter valid latitude and longitude values.", "error")
-                return redirect(url_for("tracking.view_tracking", order_id=order_id))
+                values = request.form.to_dict()
+                return (
+                    render_template(
+                        "tracking/tracking.html",
+                        order=order,
+                        shipment=shipment,
+                        tracking=tracking,
+                        pod=pod,
+                        payment_info=payment_info,
+                        can_manage=can_manage,
+                        timeline=build_lifecycle_timeline(lifecycle),
+                        route_visual=build_tracking_visual((tracking or {}).get("points")),
+                        tracking_events=build_tracking_events(shipment, bool(pod)),
+                        error_message=None,
+                        form_values=values,
+                        field_errors={
+                            "coordinates": [
+                                "Latitude must be between −90 and 90; longitude must be "
+                                "between −180 and 180. The point was not added."
+                            ]
+                        },
+                    ),
+                    422,
+                )
             result = _api().post(
                 f"/api/v1/trackings/{tracking['tracking_id']}/points",
                 json={"latitude": latitude, "longitude": longitude},
@@ -181,6 +203,8 @@ def view_tracking(order_id: int):
         route_visual=build_tracking_visual((tracking or {}).get("points")),
         tracking_events=build_tracking_events(shipment, bool(pod)),
         error_message=_safe_error_message(context_error) if context_error else None,
+        form_values={},
+        field_errors={},
     ), (503 if context_error else 200)
 
 
@@ -250,12 +274,19 @@ def proof_of_delivery(order_id: int):
     photo_url = values.get("photo_evidence_url", "").strip()
     parsed_photo_url = urlparse(photo_url)
 
+    field_errors: dict[str, list[str]] = {}
+    if not signature:
+        field_errors["recipient_signature"] = ["Enter the name of the recipient."]
     if (
-        not signature
-        or not photo_url
+        not photo_url
         or parsed_photo_url.scheme not in {"http", "https"}
         or not parsed_photo_url.netloc
     ):
+        field_errors["photo_evidence_url"] = [
+            "Enter a complete photo link beginning with http:// or https://."
+        ]
+
+    if field_errors:
         err = ApiResult(
             False,
             422,
@@ -273,6 +304,7 @@ def proof_of_delivery(order_id: int):
                 api_error=err,
                 api_error_message="Enter a recipient name and a valid HTTP or HTTPS photo URL.",
                 form_values=values,
+                field_errors=field_errors,
             ),
             422,
         )

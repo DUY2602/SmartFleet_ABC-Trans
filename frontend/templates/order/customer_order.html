@@ -39,7 +39,7 @@
     </div>
   {% endif %}
 
-  <form method="post" class="js-protected-form" novalidate>
+  <form method="post" class="sf-order-form js-protected-form" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="customer_id" value="{{ selected_customer_id }}">
     <input type="hidden" name="origin_branch_id" value="{{ default_branch_id }}">
@@ -65,10 +65,10 @@
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-success-500">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
                 </div>
-                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="off" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1" data-ac="pickup">
+                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="off" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1" data-ac="pickup"{% if field_errors.get('pickup_location') %} aria-invalid="true" aria-describedby="pickup-location-errors"{% endif %}>
                 <div class="ac-dropdown" id="ac-pickup"></div>
               </div>
-              {% for error in field_errors.get('pickup_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+              {% if field_errors.get('pickup_location') %}<div id="pickup-location-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('pickup_location', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
 
             <div class="relative flex items-center justify-center">
@@ -81,10 +81,10 @@
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-danger-500">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 </div>
-                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="off" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh" data-ac="dropoff">
+                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="off" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh" data-ac="dropoff"{% if field_errors.get('dropoff_location') %} aria-invalid="true" aria-describedby="dropoff-location-errors"{% endif %}>
                 <div class="ac-dropdown" id="ac-dropoff"></div>
               </div>
-              {% for error in field_errors.get('dropoff_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+              {% if field_errors.get('dropoff_location') %}<div id="dropoff-location-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('dropoff_location', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
           </div>
         </div>
@@ -102,7 +102,7 @@
           <div class="mt-6 grid gap-5 sm:grid-cols-2">
             <div class="grid gap-2">
               <label class="text-sm font-semibold text-ink-800" for="goods_type">Package type</label>
-              <select class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="goods_type" name="goods_type" required>
+              <select class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="goods_type" name="goods_type" required{% if field_errors.get('goods_type') %} aria-invalid="true" aria-describedby="goods-type-errors"{% endif %}>
                 <option value="">Select type</option>
                 <option value="DOCUMENT" {% if form_values.get('goods_type') == 'DOCUMENT' %}selected{% endif %}>Document</option>
                 <option value="ELECTRONICS" {% if form_values.get('goods_type') == 'ELECTRONICS' %}selected{% endif %}>Electronics</option>
@@ -110,35 +110,35 @@
                 <option value="FOOD" {% if form_values.get('goods_type') == 'FOOD' %}selected{% endif %}>Food</option>
                 <option value="OTHER" {% if form_values.get('goods_type') == 'OTHER' %}selected{% endif %}>Other</option>
               </select>
-              {% for error in field_errors.get('goods_type', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+              {% if field_errors.get('goods_type') %}<div id="goods-type-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('goods_type', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
             <div class="grid gap-2">
               <label class="text-sm font-semibold text-ink-800" for="weight_kg">Weight</label>
               <div class="relative">
-                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="weight_kg" name="weight_kg" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('weight_kg', '') }}" placeholder="0">
+                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="weight_kg" name="weight_kg" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('weight_kg', '') }}" placeholder="0"{% if field_errors.get('weight_kg') %} aria-invalid="true" aria-describedby="weight-errors"{% endif %}>
                 <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-sm text-ink-500">kg</span>
               </div>
-              {% for error in field_errors.get('weight_kg', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+              {% if field_errors.get('weight_kg') %}<div id="weight-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('weight_kg', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
             <div class="grid gap-2 sm:col-span-2">
               <label class="text-sm font-semibold text-ink-800" for="volume_m3">Estimated size</label>
               <div class="relative">
-                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="volume_m3" name="volume_m3" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('volume_m3', '') }}" placeholder="0">
+                <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-4 pr-12 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="volume_m3" name="volume_m3" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('volume_m3', '') }}" placeholder="0"{% if field_errors.get('volume_m3') %} aria-invalid="true" aria-describedby="volume-errors"{% endif %}>
                 <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-sm text-ink-500">m³</span>
               </div>
-              {% for error in field_errors.get('volume_m3', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+              {% if field_errors.get('volume_m3') %}<div id="volume-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('volume_m3', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
           </div>
         </div>
 
-        <button class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-800 px-7 py-3.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-400 sm:w-auto" type="submit">
+        <button class="sf-order-submit inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-800 px-7 py-3.5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-400 sm:w-auto" type="submit">
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
           Request delivery
         </button>
       </div>
 
       <aside class="grid gap-6">
-        <div class="overflow-hidden rounded-xl border border-white/70 bg-white shadow-soft">
+        <div class="sf-route-preview-panel overflow-hidden rounded-xl border border-white/70 bg-white shadow-soft">
           <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-6 py-6">
             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">Trip summary</p>
             <p class="mt-1 font-display text-xl font-bold text-white">Delivery preview</p>
@@ -188,7 +188,7 @@
         <div class="overflow-hidden rounded-xl border border-white/70 bg-white shadow-soft">
           <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-6 py-4">
             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">Route map</p>
-            <p class="mt-1 font-display text-base font-bold text-white">Live route preview</p>
+            <p class="mt-1 font-display text-base font-bold text-white">Address preview</p>
           </div>
           <div id="route-map" class="h-64 w-full"></div>
           <div id="route-info" class="hidden border-t border-ink-200/60 px-6 py-4">

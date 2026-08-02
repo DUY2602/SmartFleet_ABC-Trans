@@ -90,6 +90,75 @@ def test_assign_get_lists_available_resources(flask_client, stub_api):
     assert stub_api.calls[0]["params"] == {"order_id": 9}
 
 
+def test_assign_get_prioritises_best_fit_without_rendering_long_table(flask_client, stub_api):
+    large = {
+        **vehicle_data(),
+        "vehicle_id": 10,
+        "plate_number": "LARGE-10",
+        "capacity_volume": "20",
+        "remaining_capacity_volume": "16",
+    }
+    best = {
+        **vehicle_data(),
+        "vehicle_id": 11,
+        "plate_number": "BEST-11",
+        "capacity_volume": "6",
+        "remaining_capacity_volume": "2",
+    }
+    medium = {
+        **vehicle_data(),
+        "vehicle_id": 12,
+        "plate_number": "MED-12",
+        "capacity_volume": "8",
+        "remaining_capacity_volume": "4",
+    }
+    extra_one = {
+        **vehicle_data(),
+        "vehicle_id": 13,
+        "plate_number": "EXTRA-13",
+        "capacity_volume": "10",
+        "remaining_capacity_volume": "6",
+    }
+    extra_two = {
+        **vehicle_data(),
+        "vehicle_id": 14,
+        "plate_number": "EXTRA-14",
+        "capacity_volume": "12",
+        "remaining_capacity_volume": "8",
+    }
+    queue_assign_context(stub_api, vehicles=[large, best, medium, extra_one, extra_two])
+
+    response = flask_client.get("/dispatch/9/assign")
+
+    assert response.status_code == 200
+    assert b"Recommended shortlist" in response.data
+    assert b"Best fit" in response.data
+    assert b'id="vehicle-short-11"' in response.data
+    assert b"Search 2 more available vehicles" in response.data
+    assert b'id="vehicle-search"' in response.data
+    assert b"dispatch_assignment.js" in response.data
+    assert response.data.count(b"sf-ranked-resource-card") == 3
+    assert b"<th>Eligible vehicle</th>" not in response.data
+
+
+def test_assign_get_turns_zero_eligible_drivers_into_blocking_state(flask_client, stub_api):
+    unavailable = {
+        **driver_data(),
+        "status": "ON_DELIVERY",
+        "eligible": False,
+        "reasons": ["Status is On Delivery"],
+    }
+    queue_assign_context(stub_api, drivers=[unavailable])
+
+    response = flask_client.get("/dispatch/9/assign")
+
+    assert response.status_code == 200
+    assert b"No eligible driver at Central" in response.data
+    assert b"Assignment cannot be created yet" in response.data
+    assert b'id="driver_id"' not in response.data
+    assert b"Refresh availability" in response.data
+
+
 def test_assign_get_has_distinct_empty_states(flask_client, stub_api):
     queue_assign_context(stub_api, vehicles=[])
     no_vehicle = flask_client.get("/dispatch/9/assign")
@@ -155,7 +224,8 @@ def test_assign_post_surfaces_business_error_and_preserves_choices(flask_client,
 
     assert response.status_code == 400
     assert b"Vehicle capacity is insufficient" in response.data
-    assert b'value="3" selected' in response.data
+    assert b'id="vehicle-short-3"' in response.data
+    assert b"checked" in response.data
     assert b'value="4" selected' in response.data
 
 

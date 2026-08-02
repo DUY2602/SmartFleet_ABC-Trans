@@ -159,8 +159,10 @@ OpenAPI at `/docs` is the source of truth for exact request and response schemas
 - Reporting is an optional fifth area and is not implemented.
 - Orders cannot be edited or cancelled after creation. A clarification outcome requires a
   corrected new request.
-- Tracking displays a refresh-based schematic GPS route and event history; it does not claim an
-  external road-map provider or real-time WebSocket feed.
+- Tracking uses the browser Geolocation API for an explicit driver-requested GPS fix and renders
+  recorded points on an OpenStreetMap/Leaflet route. A local schematic fallback remains available
+  when map tiles cannot load. Updates are refresh-based; no WebSocket or background tracking is
+  claimed.
 - Authentication is suitable for an assignment demonstration, not production deployment. RLS,
   managed identity, password reset, rate limiting, and least-privilege authorization remain
   production hardening work.

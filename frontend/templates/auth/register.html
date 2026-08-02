@@ -41,7 +41,8 @@
         </div>
         <div>
           <label class="sf-field-label" for="password">Password</label>
-          <input class="sf-field{% if field_errors.get('password') %} is-invalid{% endif %}" id="password" name="password" type="password" required minlength="4" autocomplete="new-password" placeholder="At least 4 characters" aria-describedby="password-errors">
+          <input class="sf-field{% if field_errors.get('password') %} is-invalid{% endif %}" id="password" name="password" type="password" required minlength="4" autocomplete="new-password" placeholder="Create a password" aria-describedby="password-guidance{% if field_errors.get('password') %} password-errors{% endif %}"{% if field_errors.get('password') %} aria-invalid="true"{% endif %}>
+          <small id="password-guidance" class="sf-field-hint">Use at least 4 characters. Do not reuse a sensitive personal password for this university prototype.</small>
           {% if field_errors.get('password') %}<div id="password-errors" class="sf-field-error">{% for message in field_errors.get('password', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
         </div>
         <button class="sf-auth-submit" type="submit">Create customer account <span aria-hidden="true">→</span></button>

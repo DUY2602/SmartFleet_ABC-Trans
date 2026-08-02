@@ -62,9 +62,9 @@
                 <legend>Select a payment method</legend>
                 <div class="sf-method-options">
                   {% set options = [
-                    ('GATEWAY', 'Gateway', 'Card or online gateway. Settles before dispatch; up to three attempts.', 'Settles now'),
+                    ('GATEWAY', 'Online payment (simulation)', 'Records a simulated online payment for this university prototype. Up to three attempts.', 'Settles now'),
                     ('COD', 'Cash on delivery', 'The driver collects payment at drop-off. Dispatch continues with deferred settlement.', 'Settles on delivery'),
-                    ('POSTPAID', 'Postpaid', 'Invoiced on net-30 terms against the account credit limit.', 'Settles net 30')
+                    ('POSTPAID', 'Postpaid', 'Payment is due later under the account credit terms. Dispatch may continue before settlement.', 'Settles net 30')
                   ] %}
                   {% for value, label, description, timing in options %}
                     <label class="sf-method-option">

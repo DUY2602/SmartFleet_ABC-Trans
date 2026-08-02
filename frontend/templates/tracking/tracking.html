@@ -5,6 +5,10 @@
 {% from "components/tracking_visual.html" import tracking_visual %}
 {% from "components/order_summary.html" import order_summary %}
 {% block title %}Shipment tracking — SmartFleet{% endblock %}
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+{% endblock %}
 
 {% block content %}
   {{ shipment_stage_rail(order=order, shipment=shipment, active='a4', compact=true) }}
@@ -31,7 +35,7 @@
     {# Only let the route panel claim the full column height when it has a route to draw. #}
     <div class="sf-task-split{% if route_visual and route_visual.points %} sf-task-split--stretch{% endif %}">
       <div class="sf-track-column">
-        {{ tracking_visual(route_visual, tracking_events, shipment) }}
+        {{ tracking_visual(route_visual, tracking_events, shipment, order.order_id) }}
       </div>
 
       <div class="sf-track-aside">
@@ -68,19 +72,38 @@
                 <button class="sf-signal-action" type="submit">Start tracking stream</button>
               </form>
             {% else %}
-              <form method="post" class="sf-control-form js-protected-form">
+              <form method="post" class="sf-control-form sf-gps-form js-protected-form" id="gps-point-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="add_point">
-                <h3>Add GPS point</h3>
-                <div class="sf-control-pair">
-                  <label>Latitude
-                    <input class="sf-field" name="latitude" type="number" min="-90" max="90" step="0.000001" required>
-                  </label>
-                  <label>Longitude
-                    <input class="sf-field" name="longitude" type="number" min="-180" max="180" step="0.000001" required>
-                  </label>
+                <div class="sf-control-form-heading">
+                  <div>
+                    <span class="sf-section-kicker">Driver location</span>
+                    <h3>Record GPS point</h3>
+                  </div>
+                  <span class="sf-live-indicator"><i aria-hidden="true"></i> Stream live</span>
                 </div>
-                <button class="sf-dark-action" type="submit">Add point</button>
+                {% if field_errors.get('coordinates') %}<div id="coordinate-errors" class="sf-field-error" role="alert">{% for message in field_errors.get('coordinates', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
+                <div class="sf-location-capture">
+                  <button class="sf-location-action" id="capture-device-location" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2.1 2.1M16.9 16.9 19 19M19 5l-2.1 2.1M7.1 16.9 5 19"/></svg>
+                    <span><strong>Use current location</strong><small>Request a fresh GPS fix from this device</small></span>
+                  </button>
+                  <p id="gps-capture-status" class="sf-location-status" role="status" aria-live="polite">Your location is only stored after you select “Save GPS point”.</p>
+                </div>
+
+                <details class="sf-manual-coordinates"{% if field_errors.get('coordinates') or form_values.get('latitude') %} open{% endif %}>
+                  <summary>Enter coordinates manually</summary>
+                  <div class="sf-control-pair">
+                    <label for="gps-latitude">Latitude
+                      <input id="gps-latitude" class="sf-field{% if field_errors.get('coordinates') %} is-invalid{% endif %}" name="latitude" type="number" min="-90" max="90" step="0.000001" inputmode="decimal" required value="{{ form_values.get('latitude', '') }}"{% if field_errors.get('coordinates') %} aria-invalid="true" aria-describedby="coordinate-errors"{% endif %}>
+                    </label>
+                    <label for="gps-longitude">Longitude
+                      <input id="gps-longitude" class="sf-field{% if field_errors.get('coordinates') %} is-invalid{% endif %}" name="longitude" type="number" min="-180" max="180" step="0.000001" inputmode="decimal" required value="{{ form_values.get('longitude', '') }}"{% if field_errors.get('coordinates') %} aria-invalid="true" aria-describedby="coordinate-errors"{% endif %}>
+                    </label>
+                  </div>
+                  <small class="sf-field-hint">Decimal coordinates only: latitude −90 to 90, longitude −180 to 180.</small>
+                </details>
+                <button class="sf-primary-action sf-save-location" type="submit">Save GPS point</button>
               </form>
 
               <form method="post" class="sf-control-form js-protected-form">
@@ -165,4 +188,9 @@
 
     {{ lifecycle_timeline(timeline, 'Connected delivery lifecycle') }}
   </main>
+{% endblock %}
+{% block scripts %}
+  {{ super() }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script src="{{ url_for('static', filename='js/tracking_map.js') }}"></script>
 {% endblock %}

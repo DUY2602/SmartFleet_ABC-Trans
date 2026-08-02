@@ -1,3 +1,4 @@
+from frontend import create_app
 from frontend.api_client import ApiResult
 
 
@@ -182,3 +183,50 @@ def test_logout_clears_session(flask_client):
     with flask_client.session_transaction() as browser_session:
         assert "user_id" not in browser_session
         assert "user_role" not in browser_session
+
+
+def test_register_get_and_authenticated_redirect(guest_client, flask_client):
+    register = guest_client.get("/register")
+    authenticated = flask_client.get("/register")
+
+    assert register.status_code == 200
+    assert b"Create your account" in register.data
+    assert authenticated.status_code == 302
+
+
+def test_login_rejects_non_object_success_and_retains_email(guest_client, stub_api):
+    stub_api.queue("POST", "/api/v1/auth/login", success(["invalid"]))
+
+    response = guest_client.post(
+        "/login",
+        data={"email": "keep@example.vn", "password": "password"},
+    )
+
+    assert response.status_code == 200
+    assert b"invalid response" in response.data
+    assert b'value="keep@example.vn"' in response.data
+
+
+def test_auth_mutations_reject_missing_csrf(stub_api):
+    app = create_app(
+        {
+            "TESTING": True,
+            "APP_ENV": "testing",
+            "SECRET_KEY": "csrf-auth-test",
+            "CSRF_ENABLED": True,
+            "API_CLIENT": stub_api,
+        }
+    )
+    client = app.test_client()
+
+    assert client.post("/login", data={"email": "a@b.vn", "password": "x"}).status_code == 400
+    assert (
+        client.post(
+            "/register",
+            data={"name": "A", "email": "a@b.vn", "password": "valid"},
+        ).status_code
+        == 400
+    )
+    with client.session_transaction() as browser_session:
+        browser_session.update({"user_id": 1, "user_name": "Admin", "user_role": "admin"})
+    assert client.post("/logout").status_code == 400

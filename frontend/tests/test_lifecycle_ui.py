@@ -198,9 +198,9 @@ def test_dispatch_ui_shows_ineligible_reason_but_only_selects_eligible(flask_cli
 
     assert response.status_code == 200
     assert "Needs 4 m³; capacity is 2 m³".encode() in response.data
-    assert b'<option value="1"' in response.data
+    assert b'name="vehicle_id" value="1"' in response.data
     assert b"OK-1" in response.data
-    assert b'<option value="2"' not in response.data
+    assert b'name="vehicle_id" value="2"' not in response.data
 
 
 def test_tracking_page_renders_route_markers_and_invalid_state(flask_client, stub_api):

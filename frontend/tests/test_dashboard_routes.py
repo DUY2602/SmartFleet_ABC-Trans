@@ -145,3 +145,94 @@ def test_dashboard_rejects_unknown_role(flask_app):
 
     assert response.status_code == 403
     assert b"role is not supported" in response.data
+
+
+def test_admin_dashboard_prioritises_each_operational_queue(flask_client, stub_api):
+    records = [
+        lifecycle(
+            order_data(2, "APPROVED_PENDING_PAYMENT"),
+            payment={"payment_id": 2, "status": "FAILED"},
+        ),
+        lifecycle(order_data(3, "CONFIRMED_FOR_DISPATCH")),
+        lifecycle(
+            order_data(4, "DISPATCHED"),
+            shipment={"shipment_id": 4, "current_milestone": "IN_TRANSIT"},
+        ),
+        lifecycle(
+            order_data(5, "DISPATCHED"),
+            shipment={"shipment_id": 5, "current_milestone": "DELIVERED"},
+        ),
+    ]
+    stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": records}))
+
+    response = flask_client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Review payment" in response.data
+    assert b"Assign resources" in response.data
+    assert b"Monitor shipment" in response.data
+    assert b"Review POD state" in response.data
+
+
+def test_customer_dashboard_shows_payment_tracking_and_completed_work(customer_client, stub_api):
+    records = [
+        lifecycle(order_data(6, "APPROVED_PENDING_PAYMENT")),
+        lifecycle(
+            order_data(7, "DISPATCHED"),
+            shipment={"shipment_id": 7, "current_milestone": "IN_TRANSIT"},
+        ),
+        lifecycle(
+            order_data(8, "COMPLETED"),
+            shipment={"shipment_id": 8, "current_milestone": "DELIVERED"},
+            pod={"pod_id": 8},
+        ),
+    ]
+    stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": records}))
+
+    response = customer_client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Set up payment" in response.data
+    assert b"Track shipment" in response.data
+    assert b"View completed order" in response.data
+
+
+def test_driver_dashboard_deduplicates_active_assignments_and_orders_next_actions(
+    flask_app, stub_api
+):
+    client = flask_app.test_client()
+    with client.session_transaction() as browser_session:
+        browser_session.update(
+            {
+                "user_id": 3,
+                "driver_id": 3,
+                "user_name": "Driver Three",
+                "user_role": "driver",
+            }
+        )
+    records = [
+        lifecycle(
+            order_data(9, "DISPATCHED"),
+            shipment={"shipment_id": 9, "current_milestone": "PICKED_UP"},
+            tracking={"tracking_id": 9},
+        ),
+        lifecycle(
+            order_data(10, "DISPATCHED"),
+            shipment={"shipment_id": 10, "current_milestone": "DELIVERED"},
+            tracking={"tracking_id": 10},
+        ),
+        lifecycle(
+            order_data(11, "COMPLETED"),
+            shipment={"shipment_id": 11, "current_milestone": "DELIVERED"},
+            tracking={"tracking_id": 11},
+            pod={"pod_id": 11},
+        ),
+    ]
+    stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": records}))
+
+    response = client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Upload POD" in response.data
+    assert b"update milestone" in response.data
+    assert b"Review this assigned delivery record" in response.data

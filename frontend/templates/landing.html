@@ -11,11 +11,11 @@
   <div class="mx-auto grid w-full max-w-[90rem] gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:px-8 lg:py-20">
     <div class="flex flex-col justify-center">
       <h1 class="max-w-4xl font-display text-6xl font-extrabold uppercase leading-[0.88] tracking-[-0.035em] text-white sm:text-7xl lg:text-[6rem]">
-        One shipment.<br><span>Four controlled stages.</span>
+        Deliver with clarity.<br><span>Follow every step.</span>
       </h1>
       <p class="mt-7 max-w-2xl text-lg leading-8 text-brand-300">
-        Create and assess an order, confirm payment, assign the right vehicle and driver,
-        then track delivery through proof of delivery—without breaking the operational chain.
+        Request transport, choose how to pay, follow shipment progress, and receive proof of
+        delivery in one secure, connected service. One shipment. Four controlled stages.
       </p>
       <div class="mt-8 flex flex-col gap-3 sm:flex-row">
         {% if is_authenticated() %}
@@ -26,9 +26,9 @@
         {% endif %}
       </div>
       <div class="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-brand-300">
-        <span class="sf-proof-point"><i></i> Role-controlled access</span>
-        <span class="sf-proof-point"><i></i> Friendly recovery states</span>
-        <span class="sf-proof-point"><i></i> Complete A1–A4 audit trail</span>
+        <span class="sf-proof-point"><i></i> Clear status at every step</span>
+        <span class="sf-proof-point"><i></i> Protected customer access</span>
+        <span class="sf-proof-point"><i></i> Receipt and delivery evidence</span>
       </div>
     </div>
 
@@ -74,36 +74,36 @@
 <section id="services" class="sf-workflow-section">
   <div class="mx-auto w-full max-w-[90rem] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
     <div class="grid gap-8 lg:grid-cols-[.7fr_1.3fr] lg:items-end">
-      <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.92] text-ink-950 sm:text-6xl">The next action stays visible.</h2>
+      <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.92] text-ink-950 sm:text-6xl">Know what happens next.</h2>
       <p class="max-w-3xl text-lg leading-8 text-ink-600">
-        SmartFleet turns four separate business areas into one traceable operating route.
-        Every role sees the information and action it needs—without gaining access to another customer’s data.
+        SmartFleet keeps your request, payment, dispatch, and delivery evidence connected.
+        You see the information and action you need without seeing another customer’s data.
       </p>
     </div>
-    {{ shipment_stage_rail(active='a3') }}
+    {{ shipment_stage_rail(active='a3', compact=false) }}
     <div class="sf-capability-ledger mt-12">
       <div>
         <span>A1</span>
         <h3>Order &amp; assessment</h3>
-        <p>Validated pickup, drop-off, weight, volume, service and goods data; administrator assessment keeps correction rules explicit.</p>
+        <p>Tell us where to collect and deliver, plus the size and type of goods. Operations reviews the request before payment.</p>
         <strong>Customer creates · Admin assesses</strong>
       </div>
       <div>
         <span>A2</span>
         <h3>Payment</h3>
-        <p>Online gateway, COD and postpaid states stay connected to dispatch readiness, with clear failure recovery and bounded retries.</p>
+        <p>See the assessed amount and choose an available payment method, with clear retry or deferred-payment guidance.</p>
         <strong>Customer pays · Admin confirms COD</strong>
       </div>
       <div>
         <span>A3</span>
         <h3>Dispatch</h3>
-        <p>Available vehicles and drivers are selected against the shipment’s origin branch and operational state.</p>
+        <p>Operations assigns an available vehicle and driver that match the pickup branch and required cargo capacity.</p>
         <strong>Admin assigns · Driver receives</strong>
       </div>
       <div>
         <span>A4</span>
         <h3>Tracking &amp; POD</h3>
-        <p>Driver updates, delivery status and proof of delivery close the same shipment chain and complete the order.</p>
+        <p>Follow shipment milestones and recorded locations, then view recipient proof after safe delivery.</p>
         <strong>Driver updates · Customer follows</strong>
       </div>
     </div>

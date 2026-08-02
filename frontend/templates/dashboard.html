@@ -1,24 +1,17 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
-{% from "components/stage_rail.html" import fleet_pipeline_rail %}
-{% from "components/lifecycle_timeline.html" import lifecycle_timeline %}
 {% block title %}Action Centre — SmartFleet{% endblock %}
 
 {% block content %}
-{{ fleet_pipeline_rail(
-     pipeline,
-     scope_label=('Fleet pipeline' if user.role == 'admin' else ('Assigned pipeline' if user.role == 'driver' else 'Your pipeline')),
-     scope_value=(lifecycles|length ~ ' active record' ~ ('' if lifecycles|length == 1 else 's')),
-     status_note=(user.role|capitalize ~ ' scope')
-   ) }}
-<main class="sf-command-page">
+<main class="sf-command-page sf-dashboard sf-dashboard--{{ user.role }}">
   <header class="sf-page-heading">
     <div>
-      <h1>{{ 'Fleet Action Centre' if user.role == 'admin' else ('Driver Action Centre' if user.role == 'driver' else 'Customer Action Centre') }}</h1>
-      <p>{{ 'Prioritise A1 assessment, A2 payment, A3 dispatch and A4 delivery work.' if user.role == 'admin' else ('Every control below belongs to a shipment assigned to you.' if user.role == 'driver' else 'Continue the next valid step without losing the original order record.') }}</p>
+      <span>{{ 'Fleet Action Centre' if user.role == 'admin' else ('Driver Action Centre' if user.role == 'driver' else 'Customer Action Centre') }}</span>
+      <h1>{{ 'Operations overview' if user.role == 'admin' else ('Today\'s deliveries' if user.role == 'driver' else 'Your deliveries') }}</h1>
+      <p>{{ 'Start with the highest-priority safe action, then review the remaining queues.' if user.role == 'admin' else ('Your next assigned-delivery action is shown first.' if user.role == 'driver' else 'See what is happening now and what you need to do next.') }}</p>
     </div>
     <div class="sf-page-actions">
-      {% if user.role == 'customer' %}<a class="sf-signal-action" href="{{ url_for('orders.new_order') }}">Create delivery request</a>{% endif %}
+      {% if user.role == 'customer' %}<a class="sf-primary-action" href="{{ url_for('orders.new_order') }}">Create delivery request</a>{% endif %}
       {% if user.role == 'admin' %}<a class="sf-dark-action" href="{{ url_for('orders.recent_orders') }}">Open order register</a>{% endif %}
       {% if user.role == 'driver' %}<a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Refresh assignments</a>{% endif %}
     </div>
@@ -27,11 +20,29 @@
   {% if dashboard_error %}
     <div class="sf-recovery-banner" role="alert">
       <div><strong>Action Centre could not load</strong><p>{{ dashboard_error }} Your session and entered work were not changed.</p></div>
-      <a href="{{ url_for('dashboard.index') }}">Retry Action Centre</a>
+      <a href="{{ url_for('dashboard.index') }}">Try again</a>
     </div>
   {% endif %}
 
-  <dl class="sf-command-metrics sf-action-metrics">
+  {% if featured_action %}
+    <section class="sf-focus-action" aria-labelledby="focus-action-title">
+      <div class="sf-focus-action__copy">
+        <span>{{ featured_action.group_title }}</span>
+        <div class="sf-focus-action__record">
+          <code>{{ featured_action.identifier }}</code>
+          {{ status_badge(featured_action.status) }}
+        </div>
+        <h2 id="focus-action-title">{{ featured_action.label }}</h2>
+        <p class="sf-focus-action__route">{{ featured_action.route }}</p>
+        <p>{{ featured_action.description }}</p>
+      </div>
+      <a class="sf-focus-action__button" href="{{ featured_action.href }}">{{ featured_action.label }}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+      </a>
+    </section>
+  {% endif %}
+
+  <dl class="sf-command-metrics sf-action-metrics" aria-label="Current workload">
     {% for group in action_groups %}
       <div><dt>{{ group.title }}</dt><dd>{{ group['items']|length }}</dd></div>
     {% endfor %}
@@ -39,10 +50,10 @@
 
   <section class="sf-action-centre" aria-labelledby="action-centre-title">
     <div class="sf-section-head">
-      <div><h2 id="action-centre-title">Contextual next actions</h2><p>Each queue exposes the next action allowed by the current lifecycle state.</p></div>
+      <div><h2 id="action-centre-title">{{ 'Remaining work' if featured_action else 'Current work' }}</h2><p>Only actions allowed by the current lifecycle state are shown.</p></div>
     </div>
     <div class="sf-action-columns">
-      {% for group in action_groups %}
+      {% for group in supporting_groups %}
         <section class="sf-action-lane" aria-labelledby="action-lane-{{ loop.index }}">
           <header><h3 id="action-lane-{{ loop.index }}">{{ group.title }}</h3><span>{{ group['items']|length }}</span></header>
           {% if group['items'] %}
@@ -73,19 +84,14 @@
     </div>
   </section>
 
-  {% if featured_timeline %}
-    {{ lifecycle_timeline(featured_timeline, 'Most recent lifecycle') }}
-  {% else %}
+  {% if not lifecycles %}
     <section class="sf-empty-work sf-dashboard-empty">
       <strong>No lifecycle records are available for this role.</strong>
-      <p>{{ 'Create the first delivery request to begin A1.' if user.role == 'customer' else ('New customer orders will appear after creation.' if user.role == 'admin' else 'An administrator must assign a shipment before driver work begins.') }}</p>
-      {% if user.role == 'customer' %}<a class="sf-signal-action" href="{{ url_for('orders.new_order') }}">Create first request</a>{% endif %}
+      <p>{{ 'Create the first delivery request to begin.' if user.role == 'customer' else ('New customer requests will appear after creation.' if user.role == 'admin' else 'An administrator must assign a shipment before driver work begins.') }}</p>
+      {% if user.role == 'customer' %}<a class="sf-primary-action" href="{{ url_for('orders.new_order') }}">Create first request</a>{% endif %}
     </section>
   {% endif %}
 
-  <aside class="sf-permission-strip">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V6zM9 12l2 2 4-5"/></svg>
-    <div><strong>{{ user.role|capitalize }} access boundary</strong><p>Only owned or assigned records are included. The backend still revalidates every protected mutation.</p></div>
-  </aside>
+  <p class="sf-scope-note">Showing only {{ 'your assigned deliveries' if user.role == 'driver' else ('your requests and shipments' if user.role == 'customer' else 'records available to administrators') }}.</p>
 </main>
 {% endblock %}

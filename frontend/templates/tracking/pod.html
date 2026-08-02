@@ -39,24 +39,31 @@
         {% elif can_manage and shipment and shipment.current_milestone == 'DELIVERED' %}
           <form method="post" class="sf-payment-form js-protected-form">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="sf-evidence-checklist" role="note">
+              <strong>Before you confirm</strong>
+              <ul><li>Shipment milestone is Delivered</li><li>Recipient name is recorded</li><li>Handover photo link is available</li></ul>
+            </div>
             <div class="sf-amount-field">
               <label for="recipient_signature">Recipient signature (name)</label>
-              <input class="sf-field" id="recipient_signature" name="recipient_signature" type="text"
+              <input class="sf-field{% if field_errors is defined and field_errors.get('recipient_signature') %} is-invalid{% endif %}" id="recipient_signature" name="recipient_signature" type="text"
                      placeholder="e.g. Nguyen Van A" required
-                     value="{{ form_values.get('recipient_signature', '') if form_values is defined else '' }}">
+                     value="{{ form_values.get('recipient_signature', '') if form_values is defined else '' }}"{% if field_errors is defined and field_errors.get('recipient_signature') %} aria-invalid="true" aria-describedby="recipient-signature-error"{% endif %}>
               <small>The name of the person who accepted the shipment at the drop-off address.</small>
+              {% if field_errors is defined and field_errors.get('recipient_signature') %}<p id="recipient-signature-error" class="sf-field-error">{{ field_errors.get('recipient_signature')|join(' ') }}</p>{% endif %}
             </div>
             <div class="sf-amount-field">
               <label for="photo_evidence_url">Photo evidence URL</label>
-              <input class="sf-field" id="photo_evidence_url" name="photo_evidence_url" type="url"
+              <input class="sf-field{% if field_errors is defined and field_errors.get('photo_evidence_url') %} is-invalid{% endif %}" id="photo_evidence_url" name="photo_evidence_url" type="url"
                      placeholder="https://..." required
-                     value="{{ form_values.get('photo_evidence_url', '') if form_values is defined else '' }}">
+                     value="{{ form_values.get('photo_evidence_url', '') if form_values is defined else '' }}"{% if field_errors is defined and field_errors.get('photo_evidence_url') %} aria-invalid="true" aria-describedby="photo-evidence-error"{% endif %}>
               <small>A link to the handover photo captured on delivery.</small>
+              {% if field_errors is defined and field_errors.get('photo_evidence_url') %}<p id="photo-evidence-error" class="sf-field-error">{{ field_errors.get('photo_evidence_url')|join(' ') }}</p>{% endif %}
             </div>
             <div class="sf-form-actions">
               <button class="sf-signal-action" type="submit">Confirm delivery</button>
               <a class="sf-quiet-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Cancel</a>
             </div>
+            <p class="sf-completion-note">Recording POD completes the evidence step. The order becomes Completed only when delivery and payment conditions are both satisfied.</p>
           </form>
         {% elif can_manage %}
           <div class="sf-rule-block" role="status">

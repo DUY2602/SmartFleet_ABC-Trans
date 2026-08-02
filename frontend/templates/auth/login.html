@@ -5,7 +5,7 @@
   <div class="sf-auth-story">
     <div>
       <h1>Return to the shipment chain.</h1>
-      <p>Sign in to the role-specific console for order assessment, payment, dispatch, tracking and proof of delivery.</p>
+      <p>Sign in to continue your deliveries securely. Your workspace shows only the requests or shipments available to your role.</p>
     </div>
     <ol>
       <li><span>A1</span><strong>Order &amp; assessment</strong></li>
@@ -22,7 +22,7 @@
         <p>Use the account assigned to your SmartFleet role.</p>
       </div>
       {% if error %}
-        <div class="sf-form-alert" role="alert">
+        <div class="sf-form-alert" id="login-error" role="alert">
           <strong>Sign-in needs attention</strong>
           <span>{{ error }}</span>
         </div>
@@ -31,11 +31,12 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div>
           <label class="sf-field-label" for="email">Email</label>
-          <input class="sf-field" id="email" name="email" type="email" autocomplete="email" placeholder="you@company.vn" required>
+          <input class="sf-field" id="email" name="email" type="email" autocomplete="email" placeholder="you@company.vn" required value="{{ email|default('') }}"{% if error %} aria-describedby="login-error"{% endif %}>
         </div>
         <div>
           <label class="sf-field-label" for="password">Password</label>
-          <input class="sf-field" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password">
+          <input class="sf-field" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"{% if error %} aria-describedby="login-error"{% endif %}>
+          <small class="sf-field-hint">Use the password for your assigned SmartFleet account.</small>
         </div>
         <button class="sf-auth-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
       </form>

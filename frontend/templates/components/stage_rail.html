@@ -26,7 +26,7 @@
   </section>
 {% endmacro %}
 
-{% macro shipment_stage_rail(order=None, shipment=None, payment=None, active='auto', compact=false) %}
+{% macro shipment_stage_rail(order=None, shipment=None, payment=None, active='auto', compact=true) %}
   {% set order_status = order.status if order else '' %}
   {% if active != 'auto' %}
     {% set active_stage = active %}

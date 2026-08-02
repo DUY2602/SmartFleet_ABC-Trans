@@ -95,10 +95,10 @@ def _build_action_groups(role, lifecycles):
         ]
     else:
         specs = [
-            ("Assigned shipment", "Deliveries allocated to this driver", "assigned"),
-            ("Start tracking", "Shipments that need a tracking stream", "start"),
-            ("Update milestone", "Active shipments ready for the next event", "milestone"),
             ("Upload POD", "Delivered shipments awaiting recipient evidence", "pod"),
+            ("Update milestone", "Active shipments ready for the next event", "milestone"),
+            ("Start tracking", "Shipments that need a tracking stream", "start"),
+            ("Assigned deliveries", "Completed and closed assigned deliveries", "assigned"),
         ]
 
     for title, empty_copy, key in specs:
@@ -176,12 +176,20 @@ def _build_action_groups(role, lifecycles):
                         "Review final POD and identifiers.",
                     )
             else:
-                if key == "assigned" and shipment:
+                if (
+                    key == "assigned"
+                    and shipment
+                    and (
+                        status == "COMPLETED"
+                        or milestone == "DELIVERY_FAILED"
+                        or (milestone == "DELIVERED" and pod)
+                    )
+                ):
                     matches, label = True, "Open assignment"
                     href = url_for("tracking.view_tracking", order_id=order_id)
-                    description = "Open the assigned SHP record."
+                    description = "Review this assigned delivery record."
                 elif key == "start" and shipment and not tracking:
-                    matches, label = True, "Start tracking"
+                    matches, label = True, "Open assignment — start tracking"
                     href = url_for("tracking.view_tracking", order_id=order_id)
                     description = "Create the A4 tracking stream."
                 elif (
@@ -193,7 +201,7 @@ def _build_action_groups(role, lifecycles):
                         "DELIVERY_FAILED",
                     }
                 ):
-                    matches, label = True, "Update milestone"
+                    matches, label = True, "Open assignment — update milestone"
                     href = url_for("tracking.view_tracking", order_id=order_id)
                     description = "Record the next allowed shipment event."
                 elif key == "pod" and milestone == "DELIVERED" and not pod:
@@ -211,6 +219,53 @@ def _build_action_groups(role, lifecycles):
                 )
         groups.append({"title": title, "empty_copy": empty_copy, "items": items})
     return groups
+
+
+def _dashboard_focus(role, groups):
+    """Return one dominant action and remove its duplicate from supporting queues."""
+    priorities = {
+        "admin": [
+            "Assessment queue",
+            "Payment attention",
+            "Ready for dispatch",
+            "Awaiting POD",
+            "Active shipments",
+        ],
+        "customer": [
+            "Clarification required",
+            "Payment required",
+            "Active shipment",
+            "Completed orders",
+        ],
+        "driver": ["Upload POD", "Update milestone", "Start tracking", "Assigned deliveries"],
+    }
+    featured = None
+    for title in priorities.get(role, []):
+        group = next((item for item in groups if item["title"] == title), None)
+        if group and group["items"]:
+            featured = {**group["items"][0], "group_title": group["title"]}
+            break
+
+    if featured is None:
+        return None, groups
+
+    supporting = []
+    removed = False
+    for group in groups:
+        items = []
+        for item in group["items"]:
+            is_featured = (
+                not removed
+                and group["title"] == featured["group_title"]
+                and item["identifier"] == featured["identifier"]
+                and item["href"] == featured["href"]
+            )
+            if is_featured:
+                removed = True
+            else:
+                items.append(item)
+        supporting.append({**group, "items": items})
+    return featured, supporting
 
 
 @dashboard_bp.get("/")
@@ -256,11 +311,15 @@ def index():
     else:
         dashboard_error = result.message
 
+    action_groups = _build_action_groups(role, lifecycles)
+    featured_action, supporting_groups = _dashboard_focus(role, action_groups)
     return render_template(
         "dashboard.html",
         user=user,
         lifecycles=lifecycles,
-        action_groups=_build_action_groups(role, lifecycles),
+        action_groups=action_groups,
+        supporting_groups=supporting_groups,
+        featured_action=featured_action,
         pipeline=_build_pipeline(lifecycles),
         featured_timeline=(build_lifecycle_timeline(lifecycles[0]) if lifecycles else []),
         dashboard_error=dashboard_error,
