@@ -501,9 +501,9 @@ the console. Avoid oversized soft capsules and excessive decorative rounding.
 
 ### Business-rule alignment
 
-- **A1:** an order becomes an immutable audit record after creation. Clarification or correction
-  creates a corrected new request; do not add edit/delete behavior that contradicts the existing
-  Assignment 1–2 model.
+- **A1:** an administrator may edit or delete only a `PENDING_APPROVAL` request, with a dedicated
+  confirmation surface for deletion. Once assessment begins, the order becomes an immutable audit
+  record. Clarification creates a corrected linked request and never rewrites the original.
 - **A2:** gateway outcomes are simulated; failure retry is capped at three attempts. COD and
   Postpaid are deferred-settlement strategies that may confirm an eligible order for dispatch.
 - **A3:** only an administrator selects a valid available vehicle and driver. Assignment and

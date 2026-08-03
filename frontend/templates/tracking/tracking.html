@@ -33,13 +33,6 @@
       <div class="sf-tracking-alert" role="alert"><div><strong>Tracking context could not load</strong><p>{{ error_message }}</p></div><a href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Retry</a></div>
     {% endif %}
 
-    {% if resource_conflicts and current_user and current_user.role in ['admin', 'driver'] %}
-      <div class="sf-tracking-alert" role="alert">
-        <div><strong>Resource conflict on this active shipment</strong><p>{{ resource_conflicts|join('; ') }}. Complete or resolve one shipment before this resource is assigned again.</p></div>
-        <a href="{{ url_for('dashboard.index') }}">Review active work</a>
-      </div>
-    {% endif %}
-
     <section class="sf-shipment-command" aria-labelledby="shipment-command-title">
       <div class="sf-shipment-command-state">
         <span>Current milestone</span>

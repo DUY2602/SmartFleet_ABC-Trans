@@ -33,6 +33,9 @@ class ApiClient:
     def patch(self, path: str, json: dict[str, Any] | None = None) -> ApiResult:
         return self._request("PATCH", path, json=json)
 
+    def delete(self, path: str) -> ApiResult:
+        return self._request("DELETE", path)
+
     def _request(self, method: str, path: str, **kwargs: Any) -> ApiResult:
         url = f"{self.base_url}/{path.lstrip('/')}"
         try:

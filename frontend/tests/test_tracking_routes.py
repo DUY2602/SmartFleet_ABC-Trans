@@ -349,7 +349,7 @@ def test_tracking_map_phase_changes_for_transit_and_delivery(flask_client, stub_
     assert b"is-milestone-delivered" in delivered_page.data
 
 
-def test_tracking_warns_operations_about_active_resource_conflict(flask_client, stub_api):
+def test_tracking_does_not_render_legacy_resource_conflict_queue(flask_client, stub_api):
     data = lifecycle_data()
     data["dispatch"]["resource_conflicts"] = ["Driver is also reserved by ORD-8"]
     stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(data))
@@ -357,8 +357,8 @@ def test_tracking_warns_operations_about_active_resource_conflict(flask_client, 
     response = flask_client.get("/tracking/9")
 
     assert response.status_code == 200
-    assert b"Resource conflict on this active shipment" in response.data
-    assert b"Driver is also reserved by ORD-8" in response.data
+    assert b"Resource conflict on this active shipment" not in response.data
+    assert b"Driver is also reserved by ORD-8" not in response.data
 
 
 def test_tracking_resolves_legacy_route_with_server_side_geocoder(

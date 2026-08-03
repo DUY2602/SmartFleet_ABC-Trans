@@ -17,11 +17,13 @@ from backend.app.schemas.order_schema import (
     CustomerResponse,
     OrderCompletionResponse,
     OrderCreateRequest,
+    OrderDeleteResponse,
     OrderDispatchResponse,
     OrderListData,
     OrderPaymentResponse,
     OrderResponse,
     OrderTrackingResponse,
+    OrderUpdateRequest,
 )
 from backend.app.services import order_service
 from backend.app.services.dispatch_service import get_dispatch_by_order
@@ -154,6 +156,41 @@ def get_order(order_id: PositiveOrderId, client: SupabaseDependency) -> ApiRespo
     return success_response(
         OrderResponse.model_validate(order.model_dump()),
         "Order retrieved successfully",
+    )
+
+
+@router.patch(
+    "/orders/{order_id}",
+    response_model=ApiResponse[OrderResponse],
+    tags=["Orders"],
+    summary="Edit an order before assessment",
+)
+def update_order(
+    order_id: PositiveOrderId,
+    request: OrderUpdateRequest,
+    client: SupabaseDependency,
+) -> ApiResponse[OrderResponse]:
+    order = order_service.update_order(client, order_id, request)
+    return success_response(
+        OrderResponse.model_validate(order.model_dump()),
+        "Order updated successfully",
+    )
+
+
+@router.delete(
+    "/orders/{order_id}",
+    response_model=ApiResponse[OrderDeleteResponse],
+    tags=["Orders"],
+    summary="Delete an order before assessment",
+)
+def delete_order(
+    order_id: PositiveOrderId,
+    client: SupabaseDependency,
+) -> ApiResponse[OrderDeleteResponse]:
+    order_service.delete_order(client, order_id)
+    return success_response(
+        OrderDeleteResponse(order_id=order_id),
+        "Order deleted successfully",
     )
 
 

@@ -34,6 +34,10 @@ class FakeTableQuery:
         self.update_payload = deepcopy(payload)
         return self
 
+    def delete(self) -> "FakeTableQuery":
+        self.operation = "delete"
+        return self
+
     def eq(self, column: str, value: Any) -> "FakeTableQuery":
         self.filters.append((column, value))
         return self
@@ -59,6 +63,9 @@ class FakeTableQuery:
                 self.table_name, self.update_payload or {}, self.filters
             )
             return FakeResponse(updated)
+        if self.operation == "delete":
+            deleted = self.client.delete_rows(self.table_name, self.filters)
+            return FakeResponse(deleted)
 
         rows = [deepcopy(row) for row in self.client.tables[self.table_name]]
         for column, value in self.filters:
@@ -238,6 +245,21 @@ class FakeSupabase:
                 row["updated_at"] = self.next_timestamp()
                 updated.append(deepcopy(row))
         return updated
+
+    def delete_rows(
+        self, table_name: str, filters: list[tuple[str, Any]]
+    ) -> list[dict[str, Any]]:
+        deleted = [
+            deepcopy(row)
+            for row in self.tables[table_name]
+            if all(row.get(col) == val for col, val in filters)
+        ]
+        self.tables[table_name] = [
+            row
+            for row in self.tables[table_name]
+            if not all(row.get(col) == val for col, val in filters)
+        ]
+        return deleted
 
     def profile(
         self,

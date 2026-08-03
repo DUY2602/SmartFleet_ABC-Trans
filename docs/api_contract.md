@@ -74,6 +74,13 @@ IDs must be positive, locations are trimmed, weight and volume must be positive,
 is either `STANDARD`, `EXPRESS`, or omitted. The normalized object is stored as the JSONB search
 snapshot. Creation does not run assessment.
 
+`PATCH /orders/{order_id}` replaces the editable customer, branch, and search criteria only while
+the order is `PENDING_APPROVAL`. Otherwise it returns `409 ORDER_NOT_EDITABLE`.
+
+`DELETE /orders/{order_id}` removes only a `PENDING_APPROVAL` order with no assessment, payment,
+dispatch, or shipment records. Processed orders return `409 ORDER_NOT_DELETABLE`; inconsistent
+pending orders that already have workflow history return `409 ORDER_HAS_WORKFLOW_RECORDS`.
+
 ## Assessment Rules
 
 Rules execute in this priority order:
@@ -107,6 +114,9 @@ an already completed order is successful and does not invoke the RPC again.
 | `404` | `ORDER_NOT_FOUND` | Order does not exist |
 | `404` | `ASSESSMENT_NOT_FOUND` | Order exists but has no assessment |
 | `409` | `ORDER_NOT_ASSESSABLE` | Current state prohibits assessment |
+| `409` | `ORDER_NOT_EDITABLE` | Assessment or downstream processing already locks the order |
+| `409` | `ORDER_NOT_DELETABLE` | Current state prohibits deletion |
+| `409` | `ORDER_HAS_WORKFLOW_RECORDS` | A pending order already has dependent workflow history |
 | `409` | `ORDER_NOT_READY_TO_COMPLETE` | Delivery or payment prerequisite is absent |
 | `500` | `DATABASE_ERROR` | Safe database/client failure |
 | `500` | `INTERNAL_SERVER_ERROR` | Unexpected server failure |
@@ -118,5 +128,5 @@ under `/orders`; it does not expose order completion as a customer action. Valid
 is mapped to matching form fields, while transport failures use `BACKEND_UNAVAILABLE`,
 `BACKEND_TIMEOUT`, or `INVALID_BACKEND_RESPONSE` without exposing internal URLs or response bodies.
 
-Because this API has no customer-list operation, the development frontend uses only the four
-deterministic IDs in `seed.sql` and minimal customers created in the current signed session.
+The administrator form uses the server-side customer and branch directory endpoints; customers
+never receive the full customer directory in the browser.

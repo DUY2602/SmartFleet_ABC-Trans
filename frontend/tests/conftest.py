@@ -40,6 +40,9 @@ class StubApiClient:
     def patch(self, path: str, json: dict[str, Any] | None = None) -> ApiResult:
         return self._call("PATCH", path, json=json)
 
+    def delete(self, path: str) -> ApiResult:
+        return self._call("DELETE", path)
+
 
 @pytest.fixture
 def stub_api() -> StubApiClient:

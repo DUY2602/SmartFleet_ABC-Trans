@@ -66,6 +66,25 @@ document.addEventListener("DOMContentLoaded", () => {
       el.addEventListener("change", updatePreview);
     }
   });
+
+  const clearSavedCoordinatesWhenAddressChanges = (field, coordinateIds) => {
+    if (!field || !field.dataset.initialValue) return;
+    field.addEventListener("input", () => {
+      if (field.value === field.dataset.initialValue) return;
+      coordinateIds.forEach((id) => {
+        const coordinate = document.getElementById(id);
+        if (coordinate) coordinate.value = "";
+      });
+    });
+  };
+  clearSavedCoordinatesWhenAddressChanges(formEls.pickup, [
+    "pickup_latitude",
+    "pickup_longitude",
+  ]);
+  clearSavedCoordinatesWhenAddressChanges(formEls.dropoff, [
+    "dropoff_latitude",
+    "dropoff_longitude",
+  ]);
   updatePreview();
 });
 
@@ -77,27 +96,29 @@ document.addEventListener("DOMContentLoaded", () => {
   var distEl = document.getElementById("route-distance");
   var durEl = document.getElementById("route-duration");
 
-  if (!pickupInput || !dropoffInput || !routeMapEl) return;
+  if (!pickupInput || !dropoffInput) return;
 
-  if (typeof L === "undefined") {
+  var map = null;
+  if (routeMapEl && typeof L !== "undefined") {
+    map = L.map(routeMapEl, { zoomControl: false }).setView(
+      [10.8231, 106.6297], 13,
+    );
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
+      maxZoom: 19,
+    }).addTo(map);
+    setTimeout(function () { map.invalidateSize(); }, 400);
+  } else if (routeMapEl) {
     if (routeInfoEl) routeInfoEl.classList.remove("hidden");
     if (distEl) distEl.textContent = "Map library failed to load";
-    return;
   }
-
-  var map = L.map(routeMapEl, { zoomControl: false }).setView(
-    [10.8231, 106.6297], 13,
-  );
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>',
-    maxZoom: 19,
-  }).addTo(map);
-  setTimeout(function () { map.invalidateSize(); }, 400);
 
   var routeLayer = null;
   var markers = [];
   var routeTimer = null;
-  var gdkKey = window.GDK_KEY || "";
+  var orderForm = pickupInput.closest("form");
+  var suggestUrl = orderForm ? orderForm.dataset.addressSuggestUrl || "" : "";
+  var resolveUrl = orderForm ? orderForm.dataset.addressResolveUrl || "" : "";
   var pickupLatitude = document.getElementById("pickup_latitude");
   var pickupLongitude = document.getElementById("pickup_longitude");
   var dropoffLatitude = document.getElementById("dropoff_latitude");
@@ -150,6 +171,8 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       storeRouteCoordinates(a, b);
+
+      if (!map) return;
 
       var osrmUrl =
         "https://router.project-osrm.org/route/v1/driving/" +
@@ -212,37 +235,16 @@ document.addEventListener("DOMContentLoaded", () => {
         lon: parseFloat(inputEl.dataset.longitude),
       };
     }
-    if (gdkKey && inputEl) {
-      var pid = inputEl.dataset.placeId || "";
-      if (pid) {
-        var gdk = await gdkResolve(pid);
-        if (gdk) return gdk;
-      }
-    }
     return osmGeocode(address);
-  }
-
-  async function gdkResolve(placeId) {
-    var url = "https://api.gogoduk.com/v1/place/resolve?id=" + encodeURIComponent(placeId);
-    try {
-      var res = await fetch(url, { headers: { "X-API-Key": gdkKey } });
-      var data = await res.json();
-      if (data && data.result) {
-        return { lat: parseFloat(data.result.lat), lon: parseFloat(data.result.lon) };
-      }
-    } catch (e) {}
-    return null;
   }
 
   async function osmGeocode(address) {
     var url =
       "https://nominatim.openstreetmap.org/search?format=json&q=" +
       encodeURIComponent(address) +
-      "&countrycodes=vn&limit=5";
+      "&countrycodes=vn&limit=5&addressdetails=1&dedupe=1&accept-language=vi";
     try {
-      var res = await fetch(url, {
-        headers: { "User-Agent": "SmartFleet/1.0" },
-      });
+      var res = await fetch(url);
       var data = await res.json();
       if (data.length) {
         return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
@@ -250,10 +252,8 @@ document.addEventListener("DOMContentLoaded", () => {
       url =
         "https://nominatim.openstreetmap.org/search?format=json&q=" +
         encodeURIComponent(address) +
-        "&limit=5";
-      res = await fetch(url, {
-        headers: { "User-Agent": "SmartFleet/1.0" },
-      });
+        "&limit=5&addressdetails=1&dedupe=1&accept-language=vi";
+      res = await fetch(url);
       data = await res.json();
       if (data.length) {
         return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
@@ -262,88 +262,171 @@ document.addEventListener("DOMContentLoaded", () => {
     return null;
   }
 
-  /* ---- Autocomplete: GoGoDuk → Nominatim fallback ---- */
+  /* ---- Full-address autocomplete with server-side provider proxy ---- */
   function setupAutocomplete(input, dropdownId, onPick) {
     var dropdown = document.getElementById(dropdownId);
     if (!dropdown) return;
     var timer = null;
-    var gdkKey = window.GDK_KEY || "";
+    var requestSequence = 0;
+    var activeIndex = -1;
 
-    function hide() { dropdown.classList.remove("show"); }
+    function hide() {
+      dropdown.classList.remove("show");
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+      activeIndex = -1;
+    }
 
-    function updateDropdown() {
-      var q = input.value.trim();
-      if (q.length < 3) { hide(); return; }
+    function localityLabel(address) {
+      if (!address || typeof address !== "object") return "";
+      return [
+        address.suburb || address.quarter || address.neighbourhood,
+        address.city_district || address.district,
+        address.city || address.town || address.municipality,
+        address.state,
+        address.postcode,
+        address.country,
+      ].filter(Boolean).join(", ");
+    }
 
-      if (gdkKey) {
-        gdkSuggest(q, dropdown, onPick, hide);
-      } else {
-        osmSuggest(q, dropdown, onPick, hide);
+    function primaryLabel(result) {
+      var address = result.address || {};
+      var road = address.road || address.pedestrian || address.residential;
+      return [address.house_number, road].filter(Boolean).join(" ") ||
+        result.name || result.display_name;
+    }
+
+    function setActive(nextIndex) {
+      var options = Array.from(dropdown.querySelectorAll(".ac-item"));
+      if (!options.length) return;
+      activeIndex = (nextIndex + options.length) % options.length;
+      options.forEach(function (option, index) {
+        option.classList.toggle("is-active", index === activeIndex);
+        option.setAttribute("aria-selected", index === activeIndex ? "true" : "false");
+      });
+      input.setAttribute("aria-activedescendant", options[activeIndex].id);
+      options[activeIndex].scrollIntoView({ block: "nearest" });
+    }
+
+    function commitLocation(label, latitude, longitude) {
+      input.value = label;
+      delete input.dataset.placeId;
+      if (
+        latitude !== "" && longitude !== "" &&
+        Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
+      ) {
+        input.dataset.latitude = latitude;
+        input.dataset.longitude = longitude;
+      }
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      hide();
+      if (onPick) onPick();
+    }
+
+    async function resolveProviderSuggestion(item) {
+      input.setAttribute("aria-busy", "true");
+      try {
+        var url = resolveUrl + "?place_id=" + encodeURIComponent(item.place_id) +
+          "&fallback=" + encodeURIComponent(item.label);
+        var response = await fetch(url, { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error("resolve_failed");
+        var payload = await response.json();
+        var location = payload && payload.location;
+        if (!location || !location.address) throw new Error("invalid_location");
+        commitLocation(location.address, location.latitude, location.longitude);
+      } catch (error) {
+        var fallback = await osmGeocode(item.label);
+        commitLocation(
+          item.label,
+          fallback ? fallback.lat : "",
+          fallback ? fallback.lon : "",
+        );
+      } finally {
+        input.removeAttribute("aria-busy");
       }
     }
 
-    function gdkSuggest(q, dropdown, onPick, hide) {
-      var url =
-        "https://api.gogoduk.com/v1/suggest?input=" +
-        encodeURIComponent(q) +
-        "&limit=6";
-      fetch(url, { headers: { "X-API-Key": gdkKey } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          dropdown.innerHTML = "";
-          var predictions = data && data.predictions;
-          if (!predictions || !predictions.length) {
-            osmSuggest(q, dropdown, onPick, hide);
-            return;
-          }
-          predictions.forEach(function (p) {
-            var div = document.createElement("div");
-            div.className = "ac-item";
-            div.textContent = p.text || p.mainText || "";
-            div.addEventListener("mousedown", function (e) {
-              e.preventDefault();
-              input.value = div.textContent;
-              input.dataset.placeId = p.placeId || "";
-              hide();
-              if (onPick) onPick();
-            });
-            dropdown.appendChild(div);
-          });
-          dropdown.classList.add("show");
-        })
-        .catch(function () {
-          osmSuggest(q, dropdown, onPick, hide);
+    function renderSuggestions(items) {
+      dropdown.innerHTML = "";
+      if (!items.length) {
+        hide();
+        return;
+      }
+      items.forEach(function (item, index) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.className = "ac-item";
+        button.id = dropdownId + "-option-" + index;
+        button.setAttribute("role", "option");
+        button.setAttribute("aria-selected", "false");
+        var primary = document.createElement("strong");
+        primary.textContent = item.primary_text || item.label;
+        button.appendChild(primary);
+        if (item.secondary_text && item.secondary_text !== item.primary_text) {
+          var secondary = document.createElement("small");
+          secondary.textContent = item.secondary_text;
+          button.appendChild(secondary);
+        }
+        button.addEventListener("pointerdown", function (event) {
+          event.preventDefault();
         });
+        button.addEventListener("click", function () {
+          if (item.place_id && resolveUrl) {
+            resolveProviderSuggestion(item);
+          } else {
+            commitLocation(item.label, item.latitude, item.longitude);
+          }
+        });
+        dropdown.appendChild(button);
+      });
+      activeIndex = -1;
+      dropdown.classList.add("show");
+      input.setAttribute("aria-expanded", "true");
     }
 
-    function osmSuggest(q, dropdown, onPick, hide) {
-      var url =
-        "https://nominatim.openstreetmap.org/search?format=json&q=" +
+    async function providerSuggestions(q) {
+      if (!suggestUrl) return null;
+      var response = await fetch(suggestUrl + "?q=" + encodeURIComponent(q), {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) return null;
+      var payload = await response.json();
+      if (payload.fallback) return null;
+      return Array.isArray(payload.suggestions) ? payload.suggestions : null;
+    }
+
+    async function osmSuggestions(q) {
+      var url = "https://nominatim.openstreetmap.org/search?format=json&q=" +
         encodeURIComponent(q) +
-        "&countrycodes=vn&limit=6";
-      fetch(url, { headers: { "User-Agent": "SmartFleet/1.0" } })
-        .then(function (r) { return r.json(); })
-        .then(function (data) {
-          dropdown.innerHTML = "";
-          if (!data || !data.length) { hide(); return; }
-          data.forEach(function (r) {
-            var div = document.createElement("div");
-            div.className = "ac-item";
-            div.textContent = r.display_name;
-            div.addEventListener("mousedown", function (e) {
-              e.preventDefault();
-              input.value = r.display_name;
-              delete input.dataset.placeId;
-              input.dataset.latitude = r.lat;
-              input.dataset.longitude = r.lon;
-              hide();
-              if (onPick) onPick();
-            });
-            dropdown.appendChild(div);
-          });
-          dropdown.classList.add("show");
-        })
-        .catch(function () { hide(); });
+        "&countrycodes=vn&limit=6&addressdetails=1&dedupe=1&accept-language=vi";
+      var response = await fetch(url);
+      if (!response.ok) return [];
+      var data = await response.json();
+      if (!Array.isArray(data)) return [];
+      return data.map(function (result) {
+        return {
+          label: result.display_name,
+          primary_text: primaryLabel(result),
+          secondary_text: localityLabel(result.address),
+          latitude: result.lat,
+          longitude: result.lon,
+        };
+      });
+    }
+
+    async function updateDropdown() {
+      var q = input.value.trim();
+      if (q.length < 3) { hide(); return; }
+      var sequence = ++requestSequence;
+      try {
+        var items = await providerSuggestions(q);
+        if (items === null || !items.length) items = await osmSuggestions(q);
+        if (sequence === requestSequence && input.value.trim() === q) {
+          renderSuggestions(items);
+        }
+      } catch (error) {
+        if (sequence === requestSequence) hide();
+      }
     }
 
     input.addEventListener("input", function () {
@@ -351,8 +434,24 @@ document.addEventListener("DOMContentLoaded", () => {
       timer = setTimeout(updateDropdown, 400);
     });
 
+    input.addEventListener("keydown", function (event) {
+      if (!dropdown.classList.contains("show")) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActive(activeIndex + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActive(activeIndex - 1);
+      } else if (event.key === "Enter" && activeIndex >= 0) {
+        event.preventDefault();
+        dropdown.querySelectorAll(".ac-item")[activeIndex].click();
+      } else if (event.key === "Escape") {
+        hide();
+      }
+    });
+
     input.addEventListener("blur", function () {
-      setTimeout(hide, 300);
+      setTimeout(hide, 180);
     });
   }
 

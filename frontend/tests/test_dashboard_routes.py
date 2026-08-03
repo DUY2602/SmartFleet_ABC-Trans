@@ -161,6 +161,7 @@ def test_admin_dashboard_prioritises_each_operational_queue(flask_client, stub_a
         lifecycle(
             order_data(5, "DISPATCHED"),
             shipment={"shipment_id": 5, "current_milestone": "DELIVERED"},
+            payment={"payment_id": 5, "status": "PAID"},
         ),
     ]
     stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": records}))
@@ -171,6 +172,7 @@ def test_admin_dashboard_prioritises_each_operational_queue(flask_client, stub_a
     assert b"Review payment" in response.data
     assert b"Assign resources" in response.data
     assert b"Monitor shipment" in response.data
+    assert b"Close completed order" in response.data
     assert b"Review POD state" in response.data
 
 
@@ -213,20 +215,20 @@ def test_dashboard_uses_order_status_as_authority_over_stale_failed_payment(
     assert b"Review payment" not in response.data
 
 
-def test_admin_dashboard_prioritises_active_resource_conflicts(flask_client, stub_api):
+def test_admin_dashboard_prioritises_orders_ready_to_close(flask_client, stub_api):
     record = lifecycle(
         order_data(7, "DISPATCHED"),
-        shipment={"shipment_id": 7, "current_milestone": "IN_TRANSIT"},
+        shipment={"shipment_id": 7, "current_milestone": "DELIVERED"},
+        payment={"payment_id": 7, "status": "PAID"},
     )
-    record["dispatch"]["resource_conflicts"] = ["Driver is also reserved by ORD-8"]
     stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": [record]}))
 
     response = flask_client.get("/dashboard/")
 
     assert response.status_code == 200
-    assert b"Resource conflicts" in response.data
-    assert b"Review resource conflict" in response.data
-    assert b"Driver is also reserved by ORD-8" in response.data
+    assert b"Ready to close" in response.data
+    assert b"Close completed order" in response.data
+    assert b"Resource conflicts" not in response.data
 
 
 def test_driver_dashboard_deduplicates_active_assignments_and_orders_next_actions(
@@ -267,4 +269,34 @@ def test_driver_dashboard_deduplicates_active_assignments_and_orders_next_action
     assert response.status_code == 200
     assert b"Upload POD" in response.data
     assert b"update milestone" in response.data
+    assert b"Review this assigned delivery record" in response.data
+
+
+def test_driver_dashboard_never_offers_start_tracking_for_completed_order(
+    flask_app, stub_api
+) -> None:
+    client = flask_app.test_client()
+    with client.session_transaction() as browser_session:
+        browser_session.update(
+            {
+                "user_id": 3,
+                "driver_id": 3,
+                "user_name": "Driver Three",
+                "user_role": "driver",
+            }
+        )
+    completed_without_tracking = lifecycle(
+        order_data(12, "COMPLETED"),
+        shipment={"shipment_id": 12, "current_milestone": "DELIVERED"},
+    )
+    stub_api.queue(
+        "GET",
+        "/api/v1/order-lifecycles",
+        success({"lifecycles": [completed_without_tracking]}),
+    )
+
+    response = client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Create the A4 tracking stream" not in response.data
     assert b"Review this assigned delivery record" in response.data

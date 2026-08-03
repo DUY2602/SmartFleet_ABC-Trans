@@ -20,6 +20,14 @@ class ResolvedLocation:
     address: str
 
 
+@dataclass(frozen=True)
+class AddressSuggestion:
+    place_id: str
+    label: str
+    primary_text: str
+    secondary_text: str
+
+
 class GoGoDukGeocoder:
     """Resolve Vietnamese addresses without exposing the API key to the browser."""
 
@@ -36,35 +44,105 @@ class GoGoDukGeocoder:
         self.timeout = timeout
         self.session = session or requests.Session()
         self._cache: dict[str, ResolvedLocation] = {}
+        self._place_cache: dict[str, ResolvedLocation] = {}
         self._lock = RLock()
 
-    def geocode(self, address: str) -> ResolvedLocation:
-        normalized_address = " ".join(address.split())
-        if len(normalized_address) < 2:
-            raise GeocodingError("INVALID_ADDRESS")
+    @staticmethod
+    def _clean_text(value: Any) -> str:
+        return " ".join(value.split()) if isinstance(value, str) else ""
 
-        cache_key = normalized_address.casefold()
+    def suggest(self, query: str, *, limit: int = 6) -> list[AddressSuggestion]:
+        normalized_query = " ".join(query.split())
+        if len(normalized_query) < 3:
+            return []
+
+        payload = self._get_json(
+            "/suggest",
+            params={
+                "input": normalized_query,
+                "lang": "vi",
+                "country": "VN",
+                "limit": str(max(1, min(limit, 8))),
+            },
+        )
+        predictions = payload.get("predictions")
+        if not isinstance(predictions, list):
+            raise GeocodingError("INVALID_RESPONSE")
+
+        suggestions: list[AddressSuggestion] = []
+        for prediction in predictions:
+            if not isinstance(prediction, dict):
+                continue
+            place_id = self._clean_text(prediction.get("placeId"))
+            if not place_id:
+                continue
+            structured = prediction.get("structuredFormatting")
+            if not isinstance(structured, dict):
+                structured = {}
+            primary = next(
+                (
+                    value
+                    for value in (
+                        self._clean_text(prediction.get("mainText")),
+                        self._clean_text(structured.get("mainText")),
+                        self._clean_text(prediction.get("name")),
+                        self._clean_text(prediction.get("text")),
+                    )
+                    if value
+                ),
+                "",
+            )
+            secondary = next(
+                (
+                    value
+                    for value in (
+                        self._clean_text(prediction.get("secondaryText")),
+                        self._clean_text(structured.get("secondaryText")),
+                        self._clean_text(prediction.get("description")),
+                        self._clean_text(prediction.get("address")),
+                    )
+                    if value and value != primary
+                ),
+                "",
+            )
+            label = next(
+                (
+                    value
+                    for value in (
+                        self._clean_text(prediction.get("description")),
+                        self._clean_text(prediction.get("address")),
+                        self._clean_text(prediction.get("formattedAddress")),
+                        self._clean_text(prediction.get("text")),
+                    )
+                    if value and (not primary or value != primary)
+                ),
+                ", ".join(value for value in (primary, secondary) if value),
+            )
+            label = label or primary
+            if not label:
+                continue
+            suggestions.append(
+                AddressSuggestion(
+                    place_id=place_id,
+                    label=label,
+                    primary_text=primary or label,
+                    secondary_text=secondary,
+                )
+            )
+        return suggestions
+
+    def resolve_place(self, place_id: str, *, fallback_address: str = "") -> ResolvedLocation:
+        normalized_place_id = self._clean_text(place_id)
+        if not normalized_place_id:
+            raise GeocodingError("INVALID_PLACE_ID")
         with self._lock:
-            cached = self._cache.get(cache_key)
+            cached = self._place_cache.get(normalized_place_id)
         if cached is not None:
             return cached
 
-        suggestion = self._get_json(
-            "/suggest",
-            params={"input": normalized_address, "lang": "vi", "country": "VN"},
+        resolved = self._get_json(
+            "/place/resolve", params={"id": normalized_place_id, "lang": "vi"}
         )
-        predictions = suggestion.get("predictions")
-        if not isinstance(predictions, list) or not predictions:
-            raise GeocodingError("NO_MATCH")
-
-        first_prediction = predictions[0]
-        if not isinstance(first_prediction, dict):
-            raise GeocodingError("INVALID_RESPONSE")
-        place_id = first_prediction.get("placeId")
-        if not isinstance(place_id, str) or not place_id:
-            raise GeocodingError("INVALID_RESPONSE")
-
-        resolved = self._get_json("/place/resolve", params={"id": place_id, "lang": "vi"})
         result = resolved.get("result")
         if not isinstance(result, dict):
             raise GeocodingError("INVALID_RESPONSE")
@@ -78,15 +156,36 @@ class GoGoDukGeocoder:
         if not 8 <= latitude <= 24 or not 102 <= longitude <= 110:
             raise GeocodingError("OUTSIDE_SERVICE_AREA")
 
-        resolved_address = result.get("address")
+        resolved_address = self._clean_text(result.get("address"))
+        fallback = self._clean_text(fallback_address)
         location = ResolvedLocation(
             latitude=latitude,
             longitude=longitude,
-            address=(
-                resolved_address.strip()
-                if isinstance(resolved_address, str) and resolved_address.strip()
-                else normalized_address
-            ),
+            address=resolved_address or fallback,
+        )
+        if not location.address:
+            raise GeocodingError("INVALID_RESPONSE")
+        with self._lock:
+            self._place_cache[normalized_place_id] = location
+        return location
+
+    def geocode(self, address: str) -> ResolvedLocation:
+        normalized_address = " ".join(address.split())
+        if len(normalized_address) < 2:
+            raise GeocodingError("INVALID_ADDRESS")
+
+        cache_key = normalized_address.casefold()
+        with self._lock:
+            cached = self._cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        suggestions = self.suggest(normalized_address, limit=1)
+        if not suggestions:
+            raise GeocodingError("NO_MATCH")
+        location = self.resolve_place(
+            suggestions[0].place_id,
+            fallback_address=suggestions[0].label or normalized_address,
         )
         with self._lock:
             self._cache[cache_key] = location

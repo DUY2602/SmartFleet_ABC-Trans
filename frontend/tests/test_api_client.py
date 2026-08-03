@@ -36,7 +36,7 @@ def envelope(status: str = "success", data: Any = None, message: str = "OK", cod
 
 @pytest.mark.parametrize(
     ("method", "status_code"),
-    [("get", 200), ("post", 201), ("patch", 200)],
+    [("get", 200), ("post", 201), ("patch", 200), ("delete", 200)],
 )
 def test_successful_methods_parse_envelope(method: str, status_code: int) -> None:
     session = RecordingSession(FakeResponse(status_code, envelope(data={"id": 1})))

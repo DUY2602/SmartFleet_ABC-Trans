@@ -157,8 +157,9 @@ OpenAPI at `/docs` is the source of truth for exact request and response schemas
   Automated end-to-end tests remain isolated through the repository fake database.
 - Payment is simulated; no external banking or card gateway is called.
 - Reporting is an optional fifth area and is not implemented.
-- Orders cannot be edited or cancelled after creation. A clarification outcome requires a
-  corrected new request.
+- Administrators can edit or delete only orders still awaiting assessment. Assessment and all
+  downstream payment, dispatch, tracking, and POD work lock the order as an audit record. A
+  clarification outcome still requires a corrected linked request.
 - Tracking keeps the customer-entered pickup and delivery addresses as the authoritative route.
   The browser Geolocation API supplies only an explicit, optional driver-requested GPS fix, rendered
   on a Leaflet map with a local route fallback when tiles cannot load. POD uses a protected image

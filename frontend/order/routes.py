@@ -3,7 +3,9 @@ from typing import Any
 from flask import (
     Blueprint,
     current_app,
+    flash,
     g,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -13,6 +15,7 @@ from flask import (
 from frontend import directory
 from frontend.api_client import ApiClient, ApiResult
 from frontend.lifecycle import build_lifecycle_timeline, build_payment_attempts
+from frontend.location_service import GeocodingError, GoGoDukGeocoder
 from frontend.security import csrf_is_valid, get_current_user, is_admin, is_authenticated
 
 order_bp = Blueprint("orders", __name__, url_prefix="/orders")
@@ -30,6 +33,73 @@ def require_auth():
 
 def _api() -> ApiClient:
     return current_app.extensions["api_client"]
+
+
+def _address_geocoder() -> GoGoDukGeocoder | None:
+    geocoder = current_app.extensions.get("gogoduk_order_geocoder")
+    if geocoder is not None:
+        return geocoder
+    api_key = str(current_app.config.get("GOGODUK_API_KEY") or "").strip()
+    if not api_key:
+        return None
+    geocoder = GoGoDukGeocoder(api_key)
+    current_app.extensions["gogoduk_order_geocoder"] = geocoder
+    return geocoder
+
+
+@order_bp.get("/address-suggestions")
+def address_suggestions():
+    query = " ".join(request.args.get("q", "").split())
+    if len(query) < 3:
+        return jsonify({"suggestions": []})
+    geocoder = _address_geocoder()
+    if geocoder is None:
+        return jsonify({"suggestions": [], "fallback": True})
+    try:
+        suggestions = geocoder.suggest(query)
+    except GeocodingError:
+        return jsonify({"suggestions": [], "fallback": True})
+    return jsonify(
+        {
+            "suggestions": [
+                {
+                    "place_id": item.place_id,
+                    "label": item.label,
+                    "primary_text": item.primary_text,
+                    "secondary_text": item.secondary_text,
+                }
+                for item in suggestions
+            ]
+        }
+    )
+
+
+@order_bp.get("/address-resolve")
+def address_resolve():
+    place_id = request.args.get("place_id", "").strip()
+    fallback_address = request.args.get("fallback", "").strip()
+    if not place_id:
+        return jsonify({"message": "Choose an address suggestion first."}), 400
+    geocoder = _address_geocoder()
+    if geocoder is None:
+        return jsonify({"message": "Address lookup is temporarily unavailable."}), 503
+    try:
+        location = geocoder.resolve_place(place_id, fallback_address=fallback_address)
+    except GeocodingError as exc:
+        status = 422 if exc.code in {"INVALID_PLACE_ID", "OUTSIDE_SERVICE_AREA"} else 503
+        return (
+            jsonify({"message": "That address could not be resolved. Try a fuller address."}),
+            status,
+        )
+    return jsonify(
+        {
+            "location": {
+                "address": location.address,
+                "latitude": location.latitude,
+                "longitude": location.longitude,
+            }
+        }
+    )
 
 
 def _cached_directory(key: str, loader: Any) -> Any:
@@ -201,6 +271,8 @@ def _render_order_form(
     field_errors: dict[str, list[str]] | None = None,
     api_error: ApiResult | None = None,
     status_code: int = 200,
+    form_mode: str = "create",
+    order: dict[str, Any] | None = None,
 ):
     branches, branch_error = _branches()
     visible_error = api_error or branch_error
@@ -238,10 +310,102 @@ def _render_order_form(
             api_error_message=_safe_error_message(visible_error) if visible_error else None,
             selected_customer_id=selected_customer_id,
             form_enabled=bool(branches),
+            form_mode=form_mode,
+            order=order,
         ),
         status_code
         if api_error
         else (_failure_status(branch_error) if branch_error else status_code),
+    )
+
+
+def _order_payload_from_form(
+    values: dict[str, str],
+    *,
+    customer_id_override: int | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, list[str]]]:
+    errors: dict[str, list[str]] = {}
+    try:
+        customer_id = int(values.get("customer_id", ""))
+    except ValueError:
+        customer_id = 0
+        errors["customer_id"] = ["Select a valid customer."]
+    if customer_id_override is not None:
+        customer_id = customer_id_override
+        errors.pop("customer_id", None)
+
+    try:
+        branch_id = int(values.get("origin_branch_id", ""))
+    except ValueError:
+        branch_id = 0
+        errors["origin_branch_id"] = ["Select a valid branch."]
+
+    numeric_values: dict[str, float] = {}
+    for field in ("weight_kg", "volume_m3"):
+        try:
+            numeric_values[field] = float(values.get(field, ""))
+        except ValueError:
+            errors[field] = ["Enter a valid number."]
+
+    route_coordinates: dict[str, float] = {}
+    coordinate_fields = (
+        "pickup_latitude",
+        "pickup_longitude",
+        "dropoff_latitude",
+        "dropoff_longitude",
+    )
+    supplied_coordinate_fields = [
+        field for field in coordinate_fields if values.get(field, "").strip()
+    ]
+    addresses_changed = any(
+        values.get(original_field)
+        and values.get(current_field, "").strip() != values[original_field].strip()
+        for original_field, current_field in (
+            ("original_pickup_location", "pickup_location"),
+            ("original_dropoff_location", "dropoff_location"),
+        )
+    )
+    if supplied_coordinate_fields and not addresses_changed:
+        if len(supplied_coordinate_fields) != len(coordinate_fields):
+            errors["route_coordinates"] = [
+                "Select both addresses again so the complete route can be located."
+            ]
+        else:
+            try:
+                route_coordinates = {field: float(values[field]) for field in coordinate_fields}
+            except ValueError:
+                errors["route_coordinates"] = [
+                    "The route coordinates are invalid. Select both addresses again."
+                ]
+
+    corrected_from_id = None
+    if values.get("corrected_from_order_id"):
+        try:
+            corrected_from_id = int(values["corrected_from_order_id"])
+        except ValueError:
+            errors["corrected_from_order_id"] = ["The correction source is invalid."]
+
+    if errors:
+        return None, errors
+
+    service_type = values.get("service_type", "").strip() or None
+    goods_type = values.get("goods_type", "").strip() or None
+    return (
+        {
+            "customer_id": customer_id,
+            "origin_branch_id": branch_id,
+            "search_criteria": {
+                "pickup_location": values.get("pickup_location", ""),
+                "dropoff_location": values.get("dropoff_location", ""),
+                **route_coordinates,
+                "weight_kg": numeric_values["weight_kg"],
+                "volume_m3": numeric_values["volume_m3"],
+                "service_type": service_type,
+                "goods_type": goods_type,
+                "corrected_from_order_id": corrected_from_id,
+            },
+        },
+        {},
     )
 
 
@@ -286,86 +450,22 @@ def new_order():
         return render_template("error.html", message="The form expired. Please try again."), 400
 
     values = request.form.to_dict()
-    local_errors: dict[str, list[str]] = {}
-    try:
-        customer_id = int(values.get("customer_id", ""))
-    except ValueError:
-        customer_id = 0
-        local_errors["customer_id"] = ["Select a valid customer."]
     user = get_current_user()
-    if user and user.get("role") == "customer":
-        customer_id = int(user["user_id"])
-        local_errors.pop("customer_id", None)
-    try:
-        branch_id = int(values.get("origin_branch_id", ""))
-    except ValueError:
-        branch_id = 0
-        local_errors["origin_branch_id"] = ["Select a valid branch."]
-    numeric_values: dict[str, float] = {}
-    for field in ("weight_kg", "volume_m3"):
-        try:
-            numeric_values[field] = float(values.get(field, ""))
-        except ValueError:
-            local_errors[field] = ["Enter a valid number."]
-
-    route_coordinates: dict[str, float] = {}
-    coordinate_fields = (
-        "pickup_latitude",
-        "pickup_longitude",
-        "dropoff_latitude",
-        "dropoff_longitude",
+    customer_id_override = (
+        int(user["user_id"]) if user and user.get("role") == "customer" else None
     )
-    supplied_coordinate_fields = [
-        field for field in coordinate_fields if values.get(field, "").strip()
-    ]
-    if supplied_coordinate_fields:
-        if len(supplied_coordinate_fields) != len(coordinate_fields):
-            local_errors["route_coordinates"] = [
-                "Select both addresses again so the complete route can be located."
-            ]
-        else:
-            try:
-                route_coordinates = {field: float(values[field]) for field in coordinate_fields}
-            except ValueError:
-                local_errors["route_coordinates"] = [
-                    "The route coordinates are invalid. Select both addresses again."
-                ]
-
+    payload, local_errors = _order_payload_from_form(
+        values,
+        customer_id_override=customer_id_override,
+    )
     if local_errors:
         return _render_order_form(
             form_values=values,
             field_errors=local_errors,
             status_code=422,
         )
-
-    service_type = values.get("service_type", "").strip() or None
-    goods_type = values.get("goods_type", "").strip() or None
-    corrected_from_id = None
-    if values.get("corrected_from_order_id"):
-        try:
-            corrected_from_id = int(values["corrected_from_order_id"])
-        except ValueError:
-            local_errors["corrected_from_order_id"] = ["The correction source is invalid."]
-    if local_errors:
-        return _render_order_form(
-            form_values=values,
-            field_errors=local_errors,
-            status_code=422,
-        )
-    payload = {
-        "customer_id": customer_id,
-        "origin_branch_id": branch_id,
-        "search_criteria": {
-            "pickup_location": values.get("pickup_location", ""),
-            "dropoff_location": values.get("dropoff_location", ""),
-            **route_coordinates,
-            "weight_kg": numeric_values["weight_kg"],
-            "volume_m3": numeric_values["volume_m3"],
-            "service_type": service_type,
-            "goods_type": goods_type,
-            "corrected_from_order_id": corrected_from_id,
-        },
-    }
+    assert payload is not None
+    corrected_from_id = payload["search_criteria"].get("corrected_from_order_id")
     result = _api().post("/api/v1/orders", json=payload)
     if not result.success:
         return _render_order_form(
@@ -418,6 +518,127 @@ def order_created(order_id: int):
     ):
         return render_template("error.html", message="You cannot access this order."), 403
     return render_template(templates["created"], order=result.data, api_error=None)
+
+
+def _load_editable_admin_order(order_id: int):
+    if not is_admin():
+        return None, (render_template("error.html", message="This action is not permitted."), 403)
+    result = _api().get(f"/api/v1/orders/{order_id}")
+    if not result.success or not isinstance(result.data, dict):
+        return None, (
+            render_template("error.html", message=_safe_error_message(result)),
+            _failure_status(result),
+        )
+    if result.data.get("status") != "PENDING_APPROVAL":
+        return None, (
+            render_template(
+                "error.html",
+                message=(
+                    "This order is locked because assessment or downstream processing has begun. "
+                    "Only orders awaiting assessment can be changed."
+                ),
+            ),
+            409,
+        )
+    return result.data, None
+
+
+@order_bp.route("/<int:order_id>/edit", methods=["GET", "POST"])
+def edit_order(order_id: int):
+    order, error_response = _load_editable_admin_order(order_id)
+    if error_response:
+        return error_response
+    assert order is not None
+    snapshot = order.get("search_criteria_snapshot") or {}
+    initial_values = {
+        **snapshot,
+        "customer_id": str(order.get("customer_id", "")),
+        "origin_branch_id": str(order.get("origin_branch_id", "")),
+    }
+
+    if request.method == "GET":
+        return _render_order_form(
+            form_values=initial_values,
+            form_mode="edit",
+            order=order,
+        )
+    if not csrf_is_valid():
+        return render_template("error.html", message="The form expired. Please try again."), 400
+
+    values = request.form.to_dict()
+    payload, local_errors = _order_payload_from_form(values)
+    if local_errors:
+        return _render_order_form(
+            form_values=values,
+            field_errors=local_errors,
+            status_code=422,
+            form_mode="edit",
+            order=order,
+        )
+    assert payload is not None
+    result = _api().patch(f"/api/v1/orders/{order_id}", json=payload)
+    if not result.success:
+        return _render_order_form(
+            form_values=values,
+            field_errors=_field_errors(result),
+            api_error=result,
+            status_code=_failure_status(result, recoverable_form=True),
+            form_mode="edit",
+            order=order,
+        )
+
+    flash(f"Order ORD-{order_id} was updated.", "success")
+    return redirect(url_for("orders.view_order", order_id=order_id))
+
+
+@order_bp.route("/<int:order_id>/delete", methods=["GET", "POST"])
+def delete_order(order_id: int):
+    order, error_response = _load_editable_admin_order(order_id)
+    if error_response:
+        return error_response
+    assert order is not None
+
+    if request.method == "POST":
+        if not csrf_is_valid():
+            return render_template("error.html", message="The form expired. Please try again."), 400
+        result = _api().delete(f"/api/v1/orders/{order_id}")
+        if result.success:
+            flash(f"Order ORD-{order_id} was deleted.", "success")
+            return redirect(url_for("orders.recent_orders"))
+        customer_names, branch_names = _directory()
+        return (
+            render_template(
+                "admin/orders/delete.html",
+                order=order,
+                customer_names=customer_names,
+                branch_names=branch_names,
+                api_error_message=_safe_error_message(result),
+            ),
+            _failure_status(result),
+        )
+
+    customer_names, branch_names = _directory()
+    return render_template(
+        "admin/orders/delete.html",
+        order=order,
+        customer_names=customer_names,
+        branch_names=branch_names,
+        api_error_message=None,
+    )
+
+
+@order_bp.post("/<int:order_id>/complete")
+def complete_order(order_id: int):
+    if not is_admin():
+        return render_template("error.html", message="This action is not permitted."), 403
+    if not csrf_is_valid():
+        return render_template("error.html", message="The form expired. Please try again."), 400
+    result = _api().patch(f"/api/v1/orders/{order_id}/complete")
+    if result.success:
+        flash(f"Order ORD-{order_id} is now closed.", "success")
+    else:
+        flash(_safe_error_message(result), "error")
+    return redirect(url_for("orders.view_order", order_id=order_id))
 
 
 @order_bp.post("/<int:order_id>/assess")
@@ -491,6 +712,13 @@ def view_order(order_id: int):
     payment_data = lifecycle.get("payment") or {}
     dispatch_data = lifecycle.get("dispatch") or {}
     tracking_data = lifecycle.get("tracking") or {}
+    shipment_data = dispatch_data.get("shipment") or {}
+    payment_record = payment_data.get("payment") or {}
+    ready_to_close = (
+        order_data.get("status") == "DISPATCHED"
+        and shipment_data.get("current_milestone") == "DELIVERED"
+        and payment_record.get("status") == "PAID"
+    )
     customer_names, branch_names = _directory()
 
     return render_template(
@@ -506,6 +734,7 @@ def view_order(order_id: int):
         lifecycle=lifecycle,
         timeline=build_lifecycle_timeline(lifecycle),
         payment_attempts=build_payment_attempts(payment_data.get("payment")),
+        ready_to_close=ready_to_close,
         section_errors=[],
         api_error=None,
     )

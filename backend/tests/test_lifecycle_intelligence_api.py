@@ -117,31 +117,6 @@ def test_lifecycle_list_filters_customer_and_driver(
     assert [item["order"]["order_id"] for item in driver.json()["data"]["lifecycles"]] == [91]
 
 
-def test_lifecycle_surfaces_cross_order_active_resource_conflict(
-    api_client: TestClient, fake_supabase: FakeSupabase
-) -> None:
-    add_order(fake_supabase, order_id=94, customer_id=1, status="DISPATCHED")
-    add_order(fake_supabase, order_id=95, customer_id=2, status="DISPATCHED")
-    first = fake_supabase.insert_row(
-        "dispatch_assignments", {"order_id": 94, "vehicle_id": 1, "driver_id": 1}
-    )
-    second = fake_supabase.insert_row(
-        "dispatch_assignments", {"order_id": 95, "vehicle_id": 2, "driver_id": 1}
-    )
-    fake_supabase.add_shipment(
-        order_id=94, assignment_id=first["assignment_id"], milestone="IN_TRANSIT"
-    )
-    fake_supabase.add_shipment(
-        order_id=95, assignment_id=second["assignment_id"], milestone="PICKED_UP"
-    )
-
-    response = api_client.get("/api/v1/order-lifecycles/94")
-
-    assert response.status_code == 200
-    conflicts = response.json()["data"]["dispatch"]["resource_conflicts"]
-    assert conflicts == ["Driver is also reserved by ORD-95"]
-
-
 def test_lifecycle_database_failure_is_friendly(
     api_client: TestClient, fake_supabase: FakeSupabase
 ) -> None:

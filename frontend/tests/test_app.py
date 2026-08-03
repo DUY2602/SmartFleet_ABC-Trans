@@ -75,7 +75,7 @@ def test_module_entry_point_is_import_safe() -> None:
     assert callable(module.main)
 
 
-def test_no_customer_completion_ui_route_exists(flask_app) -> None:
+def test_admin_completion_ui_route_is_registered(flask_app) -> None:
     rules = {rule.rule for rule in flask_app.url_map.iter_rules()}
 
-    assert "/orders/<int:order_id>/complete" not in rules
+    assert "/orders/<int:order_id>/complete" in rules

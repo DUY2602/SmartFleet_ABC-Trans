@@ -1,13 +1,22 @@
 {% extends "base.html" %}
 {% from "components/stage_rail.html" import shipment_stage_rail %}
-{% block title %}New transport order{% endblock %}
+{% set editing = form_mode|default('create') == 'edit' %}
+{% block title %}{{ ('Edit order ORD-' ~ order.order_id) if editing else 'New transport order' }}{% endblock %}
+{% block head %}
+  {% if editing %}<link rel="stylesheet" href="{{ url_for('static', filename='css/order-detail.css') }}">{% endif %}
+{% endblock %}
 
 {% block content %}
 {{ shipment_stage_rail(active='a1', compact=true) }}
 <div class="sf-task-page">
   <div class="mb-8">
-    <h1 class="mt-2 sf-display-title text-ink-950">New transport order</h1>
-    <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Create a shipment request. The system will validate capacity and move the order into the logistics workflow.</p>
+    {% if editing %}
+      <a class="sf-detail-back mb-5" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Back to ORD-{{ order.order_id }}</a>
+    {% endif %}
+    <h1 class="mt-2 sf-display-title text-ink-950">{{ ('Edit order ORD-' ~ order.order_id) if editing else 'New transport order' }}</h1>
+    <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">
+      {% if editing %}Update the request before assessment begins. Saving keeps the same order ID and returns it to the admin review queue.{% else %}Create a shipment request. The system will validate capacity and move the order into the logistics workflow.{% endif %}
+    </p>
   </div>
 
   {% if api_error %}
@@ -17,8 +26,13 @@
     </div>
   {% endif %}
 
-  <form method="post" class="js-protected-form" novalidate>
+  <form method="post" class="js-protected-form" novalidate data-address-suggest-url="{{ url_for('orders.address_suggestions') }}" data-address-resolve-url="{{ url_for('orders.address_resolve') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if form_values.get('corrected_from_order_id') %}<input type="hidden" name="corrected_from_order_id" value="{{ form_values.get('corrected_from_order_id') }}">{% endif %}
+    {% if editing %}
+      <input type="hidden" name="original_pickup_location" value="{{ form_values.get('pickup_location', '') }}">
+      <input type="hidden" name="original_dropoff_location" value="{{ form_values.get('dropoff_location', '') }}">
+    {% endif %}
 
     <div class="grid gap-8 lg:grid-cols-[1.3fr_0.7fr]">
       <div class="grid gap-8">
@@ -83,7 +97,10 @@
                   <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-success-500">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
                   </div>
-                  <input class="w-full rounded-lg border border-ink-200 bg-white py-3 pl-10 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="street-address" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyen Hue, Dist 1">
+                  <input class="w-full rounded-lg border border-ink-200 bg-white py-3 pl-10 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="off" value="{{ form_values.get('pickup_location', '') }}" data-initial-value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyen Hue, Dist 1" aria-autocomplete="list" aria-controls="ac-pickup" aria-expanded="false">
+                  <input id="pickup_latitude" name="pickup_latitude" type="hidden" value="{{ form_values.get('pickup_latitude', '') }}">
+                  <input id="pickup_longitude" name="pickup_longitude" type="hidden" value="{{ form_values.get('pickup_longitude', '') }}">
+                  <div class="ac-dropdown" id="ac-pickup" role="listbox" aria-label="Pickup address suggestions"></div>
                 </div>
                 {% for error in field_errors.get('pickup_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
               </div>
@@ -93,7 +110,10 @@
                   <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-danger-500">
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                   </div>
-                  <input class="w-full rounded-lg border border-ink-200 bg-white py-3 pl-10 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="street-address" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Le Loi, Binh Thanh">
+                  <input class="w-full rounded-lg border border-ink-200 bg-white py-3 pl-10 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="off" value="{{ form_values.get('dropoff_location', '') }}" data-initial-value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Le Loi, Binh Thanh" aria-autocomplete="list" aria-controls="ac-dropoff" aria-expanded="false">
+                  <input id="dropoff_latitude" name="dropoff_latitude" type="hidden" value="{{ form_values.get('dropoff_latitude', '') }}">
+                  <input id="dropoff_longitude" name="dropoff_longitude" type="hidden" value="{{ form_values.get('dropoff_longitude', '') }}">
+                  <div class="ac-dropdown" id="ac-dropoff" role="listbox" aria-label="Drop-off address suggestions"></div>
                 </div>
                 {% for error in field_errors.get('dropoff_location', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
               </div>
@@ -109,7 +129,7 @@
               <p class="text-xs text-ink-500">Cargo dimensions and delivery preference</p>
             </div>
           </div>
-          <div class="mt-6 grid gap-5 sm:grid-cols-3">
+          <div class="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
             <div class="grid gap-2">
               <label class="text-sm font-semibold text-ink-800" for="weight_kg">Weight <span class="text-ink-400 font-normal">(kg)</span></label>
               <input class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="weight_kg" name="weight_kg" type="number" required min="0.001" step="0.001" inputmode="decimal" value="{{ form_values.get('weight_kg', '') }}" placeholder="0.000">
@@ -130,24 +150,33 @@
               {% for error in field_errors.get('service_type', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
               <p id="service-help" class="hidden text-xs text-ink-500">Leaving this blank flags the order for clarification.</p>
             </div>
+            <div class="grid gap-2">
+              <label class="text-sm font-semibold text-ink-800" for="goods_type">Goods type</label>
+              <select class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="goods_type" name="goods_type">
+                {% for value, label in [('DOCUMENT', 'Documents'), ('ELECTRONICS', 'Electronics'), ('FURNITURE', 'Furniture'), ('FOOD', 'Food'), ('OTHER', 'Other cargo')] %}
+                  <option value="{{ value }}" {% if form_values.get('goods_type', 'OTHER') == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              {% for error in field_errors.get('goods_type', []) %}<span class="text-sm font-medium text-rose-700">{{ error }}</span>{% endfor %}
+            </div>
           </div>
         </section>
 
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button class="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-800 px-7 py-3 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-ink-400" type="submit" {% if not form_enabled %}disabled{% endif %}>
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            Create order
+            {{ 'Save changes' if editing else 'Create order' }}
           </button>
-          <span class="text-sm text-ink-500">Assessment runs after booking as a separate step.</span>
+          <span class="text-sm text-ink-500">{{ 'Editing locks as soon as assessment begins.' if editing else 'Assessment runs after booking as a separate step.' }}</span>
         </div>
       </div>
 
       <aside class="grid gap-6">
         <div class="overflow-hidden rounded-xl border border-white/70 bg-white shadow-soft">
           <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 px-6 py-6">
-            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">Order summary</p>
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-brand-300">{{ 'Pending changes' if editing else 'Order summary' }}</p>
             <div class="mt-1">
-              <p class="font-display text-xl font-bold text-white">Shipment preview</p>
+              <p class="font-display text-xl font-bold text-white">{{ ('ORD-' ~ order.order_id ~ ' preview') if editing else 'Shipment preview' }}</p>
             </div>
           </div>
           <div class="px-6 py-5">
@@ -220,5 +249,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/order_form.js', v='20260803-address-v3') }}" defer></script>
 {% endblock %}

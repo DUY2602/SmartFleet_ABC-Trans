@@ -29,16 +29,6 @@
     </div>
   {% endif %}
 
-  {% if dispatch and dispatch.resource_conflicts %}
-    <div class="sf-recovery-banner" role="alert">
-      <div>
-        <strong>Active resource conflict detected</strong>
-        <p>{{ dispatch.resource_conflicts|join('; ') }}. Do not create another assignment; finish or operationally resolve one active shipment first.</p>
-      </div>
-      {% if dispatch.shipment %}<a href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Open shipment</a>{% endif %}
-    </div>
-  {% endif %}
-
   {% if order %}
     {% set snapshot = order.search_criteria_snapshot %}
     {% set customer_name = (customer_names or {}).get(order.customer_id) or ('Customer #' ~ order.customer_id) %}
@@ -52,10 +42,16 @@
         </div>
         <p>{{ customer_name }} <span aria-hidden="true">&middot;</span> {{ branch_name }}</p>
       </div>
-      <a class="sf-detail-back" href="{{ url_for('orders.recent_orders') }}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-        All orders
-      </a>
+      <div class="sf-detail-header-actions">
+        {% if order.status == 'PENDING_APPROVAL' %}
+          <a class="sf-detail-secondary-action" href="{{ url_for('orders.edit_order', order_id=order.order_id) }}">Edit request</a>
+          <a class="sf-detail-danger-link" href="{{ url_for('orders.delete_order', order_id=order.order_id) }}">Delete</a>
+        {% endif %}
+        <a class="sf-detail-back" href="{{ url_for('orders.recent_orders') }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          All orders
+        </a>
+      </div>
     </header>
 
     <section class="sf-order-overview" aria-label="Order overview">
@@ -110,6 +106,14 @@
           <h2 id="next-step-title">Assign the delivery</h2>
           <p>Select an eligible vehicle and driver to create the shipment.</p>
           <a class="sf-signal-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a>
+        {% elif ready_to_close %}
+          <span class="sf-next-step-state is-action">Ready to close</span>
+          <h2 id="next-step-title">Close this delivery</h2>
+          <p>Delivery and payment are confirmed. Close the workflow while keeping its audit record intact.</p>
+          <form method="post" action="{{ url_for('orders.complete_order', order_id=order.order_id) }}" class="js-protected-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="sf-signal-action" type="submit">Close completed order</button>
+          </form>
         {% elif order.status == 'DISPATCHED' %}
           <span class="sf-next-step-state is-progress">In progress</span>
           <h2 id="next-step-title">Monitor the shipment</h2>
@@ -171,10 +175,14 @@
           {% if snapshot.corrected_from_order_id %}
             <p class="sf-detail-trace">Created as a correction to <a href="{{ url_for('orders.view_order', order_id=snapshot.corrected_from_order_id) }}">ORD-{{ snapshot.corrected_from_order_id }}</a>.</p>
           {% endif %}
-          <details class="sf-audit-note">
-            <summary>Why this order cannot be edited</summary>
-            <p>Orders are retained as immutable audit records. A clarification is corrected through a new linked request.</p>
-          </details>
+          {% if order.status == 'PENDING_APPROVAL' %}
+            <p class="sf-detail-trace">Administrators may edit or delete this request until assessment begins.</p>
+          {% else %}
+            <details class="sf-audit-note">
+              <summary>Why editing is locked</summary>
+              <p>Assessment or downstream processing has begun, so this order remains unchanged as an audit record.</p>
+            </details>
+          {% endif %}
         </div>
       </details>
 

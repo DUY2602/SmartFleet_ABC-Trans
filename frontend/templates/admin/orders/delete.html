@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "components/status_badge.html" import status_badge %}
+{% from "components/stage_rail.html" import shipment_stage_rail %}
+{% block title %}Delete order ORD-{{ order.order_id }}{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/order-detail.css') }}">
+{% endblock %}
+
+{% block content %}
+{{ shipment_stage_rail(order=order) }}
+<main class="sf-task-page sf-order-detail-page">
+  {% set snapshot = order.search_criteria_snapshot %}
+  {% set customer_name = (customer_names or {}).get(order.customer_id) or ('Customer #' ~ order.customer_id) %}
+  {% set branch_name = (branch_names or {}).get(order.origin_branch_id) or ('Branch #' ~ order.origin_branch_id) %}
+
+  <header class="sf-order-detail-header">
+    <div class="sf-order-title">
+      <div class="sf-order-title-line">
+        <h1>Delete ORD-{{ order.order_id }}?</h1>
+        {{ status_badge(order.status) }}
+      </div>
+      <p>Review the exact request before removing it.</p>
+    </div>
+    <a class="sf-detail-back" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Back to order</a>
+  </header>
+
+  {% if api_error_message %}
+    <div class="sf-detail-alert is-error" role="alert">
+      <div><strong>Order was not deleted</strong><p>{{ api_error_message }}</p></div>
+    </div>
+  {% endif %}
+
+  <section class="sf-delete-review" aria-labelledby="delete-review-title">
+    <div>
+      <h2 id="delete-review-title">This removes the pending request</h2>
+      <p>Deletion is available only before assessment. The order ID will no longer appear in customer or administrator queues.</p>
+    </div>
+    <dl>
+      <div><dt>Customer</dt><dd>{{ customer_name }}</dd></div>
+      <div><dt>Origin branch</dt><dd>{{ branch_name }}</dd></div>
+      <div><dt>Route</dt><dd>{{ snapshot.pickup_location }} &rarr; {{ snapshot.dropoff_location }}</dd></div>
+      <div><dt>Load</dt><dd>{{ snapshot.weight_kg|format_number }} kg &middot; {{ snapshot.volume_m3|format_number }} m&sup3;</dd></div>
+    </dl>
+    <div class="sf-delete-warning" role="note">
+      <strong>This action cannot be undone.</strong>
+      <p>If the request should remain auditable, cancel and assess it instead.</p>
+    </div>
+    <form method="post" class="sf-delete-actions js-protected-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="sf-danger-action" type="submit">Delete pending order</button>
+      <a class="sf-detail-secondary-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Keep order</a>
+    </form>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
+{% endblock %}

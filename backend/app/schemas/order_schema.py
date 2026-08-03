@@ -141,6 +141,10 @@ class OrderCreateRequest(BaseModel):
     search_criteria: SearchCriteriaRequest
 
 
+class OrderUpdateRequest(OrderCreateRequest):
+    """Full replacement of editable order fields before assessment."""
+
+
 class OrderResponse(BaseModel):
     order_id: int
     customer_id: int
@@ -155,6 +159,11 @@ class OrderResponse(BaseModel):
 
 class OrderListData(BaseModel):
     orders: list[OrderResponse]
+
+
+class OrderDeleteResponse(BaseModel):
+    order_id: int
+    deleted: bool = True
 
 
 class AssessmentResponse(BaseModel):
@@ -246,7 +255,6 @@ class OrderDispatchResponse(BaseModel):
     vehicle: DispatchVehicleBrief | None = None
     driver: DispatchDriverBrief | None = None
     shipment: ShipmentBrief | None = None
-    resource_conflicts: list[str] = Field(default_factory=list)
 
 
 class TrackingPointBrief(BaseModel):

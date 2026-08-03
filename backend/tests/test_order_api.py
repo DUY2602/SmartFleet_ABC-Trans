@@ -20,6 +20,79 @@ def valid_order_payload(
     }
 
 
+def test_pending_order_can_be_updated(
+    api_client: TestClient, fake_supabase: FakeSupabase
+) -> None:
+    fake_supabase.add_order(order_id=41, status="PENDING_APPROVAL")
+    payload = valid_order_payload(customer_id=2, branch_id=2, volume=4, service_type="EXPRESS")
+    payload["search_criteria"]["pickup_location"] = "Updated pickup"
+
+    response = api_client.patch("/api/v1/orders/41", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["customer_id"] == 2
+    assert data["origin_branch_id"] == 2
+    assert data["search_criteria_snapshot"]["pickup_location"] == "Updated pickup"
+    assert data["status"] == "PENDING_APPROVAL"
+
+
+def test_processed_order_cannot_be_updated(
+    api_client: TestClient, fake_supabase: FakeSupabase
+) -> None:
+    fake_supabase.add_order(order_id=42, status="APPROVED_PENDING_PAYMENT")
+
+    response = api_client.patch("/api/v1/orders/42", json=valid_order_payload())
+
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "ORDER_NOT_EDITABLE"
+
+
+def test_pending_order_can_be_deleted(
+    api_client: TestClient, fake_supabase: FakeSupabase
+) -> None:
+    fake_supabase.add_order(order_id=43, status="PENDING_APPROVAL")
+
+    response = api_client.delete("/api/v1/orders/43")
+
+    assert response.status_code == 200
+    assert response.json()["data"] == {"order_id": 43, "deleted": True}
+    assert fake_supabase.find("orders", "order_id", 43) is None
+
+
+def test_order_with_workflow_history_cannot_be_deleted(
+    api_client: TestClient, fake_supabase: FakeSupabase
+) -> None:
+    fake_supabase.add_order(order_id=44, status="PENDING_APPROVAL")
+    fake_supabase.tables["order_assessments"].append(
+        {
+            "assessment_id": 1,
+            "order_id": 44,
+            "outcome": "APPROVED",
+            "reason": None,
+            "estimated_price": 100,
+            "created_at": fake_supabase.timestamp(),
+        }
+    )
+
+    response = api_client.delete("/api/v1/orders/44")
+
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "ORDER_HAS_WORKFLOW_RECORDS"
+    assert fake_supabase.find("orders", "order_id", 44) is not None
+
+
+def test_processed_order_cannot_be_deleted(
+    api_client: TestClient, fake_supabase: FakeSupabase
+) -> None:
+    fake_supabase.add_order(order_id=45, status="REJECTED")
+
+    response = api_client.delete("/api/v1/orders/45")
+
+    assert response.status_code == 409
+    assert response.json()["error_code"] == "ORDER_NOT_DELETABLE"
+
+
 def test_customer_creation_returns_201_envelope(
     api_client: TestClient, fake_supabase: FakeSupabase
 ) -> None:

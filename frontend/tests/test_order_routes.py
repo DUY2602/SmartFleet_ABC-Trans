@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 
 from frontend.api_client import ApiResult
+from frontend.location_service import AddressSuggestion, ResolvedLocation
 
 
 def success(data: Any, status: int = 200, message: str = "OK") -> ApiResult:
@@ -365,6 +366,95 @@ def test_order_form_has_accessible_labels_and_works_without_javascript(
     ):
         assert f'for="{field_id}"'.encode() in response.data
     assert b"Create order" in response.data
+    assert b'data-address-suggest-url="/orders/address-suggestions"' in response.data
+    assert b"GDK_KEY" not in response.data
+
+
+def test_address_lookup_returns_full_safe_suggestions(flask_app, flask_client) -> None:
+    class StubGeocoder:
+        def suggest(self, query):
+            assert query == "123 Nguyễn Huệ"
+            return [
+                AddressSuggestion(
+                    place_id="place-1",
+                    label="123 Nguyễn Huệ, Quận 1, Hồ Chí Minh, Việt Nam",
+                    primary_text="123 Nguyễn Huệ",
+                    secondary_text="Quận 1, Hồ Chí Minh, Việt Nam",
+                )
+            ]
+
+    flask_app.extensions["gogoduk_order_geocoder"] = StubGeocoder()
+
+    response = flask_client.get("/orders/address-suggestions?q=123%20Nguy%E1%BB%85n%20Hu%E1%BB%87")
+
+    assert response.status_code == 200
+    assert response.json["suggestions"][0]["place_id"] == "place-1"
+    assert response.json["suggestions"][0]["label"].endswith("Việt Nam")
+
+
+def test_address_lookup_resolves_selection_to_canonical_full_address(
+    flask_app, flask_client
+) -> None:
+    class StubGeocoder:
+        def resolve_place(self, place_id, *, fallback_address):
+            assert place_id == "place-1"
+            assert fallback_address == "123 Nguyễn Huệ"
+            return ResolvedLocation(
+                10.7736,
+                106.7032,
+                "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, Hồ Chí Minh, Việt Nam",
+            )
+
+    flask_app.extensions["gogoduk_order_geocoder"] = StubGeocoder()
+
+    response = flask_client.get(
+        "/orders/address-resolve?place_id=place-1&fallback=123%20Nguy%E1%BB%85n%20Hu%E1%BB%87"
+    )
+
+    assert response.status_code == 200
+    assert response.json["location"]["address"].endswith("Việt Nam")
+    assert response.json["location"]["latitude"] == 10.7736
+
+
+def test_admin_can_close_delivered_paid_order(flask_client, stub_api) -> None:
+    stub_api.queue(
+        "PATCH",
+        "/api/v1/orders/1/complete",
+        success(order_data(status="COMPLETED")),
+    )
+
+    response = flask_client.post("/orders/1/complete")
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/orders/1/detail")
+    assert stub_api.calls[0]["method"] == "PATCH"
+
+
+def test_customer_cannot_close_order(customer_client, stub_api) -> None:
+    response = customer_client.post("/orders/1/complete")
+
+    assert response.status_code == 403
+    assert stub_api.calls == []
+
+
+def test_delivered_paid_order_detail_exposes_close_action(flask_client, stub_api) -> None:
+    lifecycle = lifecycle_data(order_data(status="DISPATCHED"))
+    shipment = {"shipment_id": 1, "current_milestone": "DELIVERED"}
+    lifecycle["payment"]["payment"] = {
+        "payment_id": 1,
+        "status": "PAID",
+        "amount": 125.0,
+        "attempt_count": 1,
+    }
+    lifecycle["dispatch"]["shipment"] = shipment
+    lifecycle["tracking"]["shipment"] = shipment
+    stub_api.queue("GET", "/api/v1/order-lifecycles/1", success(lifecycle))
+
+    response = flask_client.get("/orders/1/detail")
+
+    assert response.status_code == 200
+    assert b"Close this delivery" in response.data
+    assert b'action="/orders/1/complete"' in response.data
 
 
 def test_recent_orders_never_exposes_complete_action(
@@ -380,3 +470,93 @@ def test_recent_orders_never_exposes_complete_action(
     response = flask_client.get("/orders")
 
     assert b"/complete" not in response.data
+
+
+def test_admin_can_open_prefilled_edit_form(
+    flask_client, stub_api, branches_result, customers_result
+) -> None:
+    stub_api.queue("GET", "/api/v1/orders/1", success(order_data()))
+    stub_api.queue("GET", "/api/v1/branches", branches_result)
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
+
+    response = flask_client.get("/orders/1/edit")
+
+    assert response.status_code == 200
+    assert b"Edit order ORD-1" in response.data
+    assert b'value="District 1"' in response.data
+    assert b"Save changes" in response.data
+
+
+def test_admin_edit_submits_patch_and_redirects(flask_client, stub_api) -> None:
+    stub_api.queue("GET", "/api/v1/orders/1", success(order_data()))
+    stub_api.queue("PATCH", "/api/v1/orders/1", success(order_data()))
+    form = valid_order_form()
+    form["goods_type"] = "ELECTRONICS"
+    form.update(
+        {
+            "original_pickup_location": "Old pickup",
+            "original_dropoff_location": form["dropoff_location"],
+            "pickup_latitude": "10.77",
+            "pickup_longitude": "106.70",
+            "dropoff_latitude": "10.82",
+            "dropoff_longitude": "106.62",
+        }
+    )
+
+    response = flask_client.post("/orders/1/edit", data=form)
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/orders/1/detail")
+    patch_call = stub_api.calls[1]
+    assert patch_call["method"] == "PATCH"
+    assert patch_call["json"]["search_criteria"]["goods_type"] == "ELECTRONICS"
+    assert "pickup_latitude" not in patch_call["json"]["search_criteria"]
+
+
+def test_locked_order_cannot_open_edit_form(flask_client, stub_api) -> None:
+    stub_api.queue(
+        "GET",
+        "/api/v1/orders/1",
+        success(order_data(status="APPROVED_PENDING_PAYMENT")),
+    )
+
+    response = flask_client.get("/orders/1/edit")
+
+    assert response.status_code == 409
+    assert b"Only orders awaiting assessment can be changed" in response.data
+
+
+def test_customer_cannot_edit_or_delete_order(customer_client, stub_api) -> None:
+    assert customer_client.get("/orders/1/edit").status_code == 403
+    assert customer_client.get("/orders/1/delete").status_code == 403
+    assert stub_api.calls == []
+
+
+def test_admin_delete_confirmation_names_the_order(
+    flask_client, stub_api, branches_result, customers_result
+) -> None:
+    stub_api.queue("GET", "/api/v1/orders/1", success(order_data()))
+    stub_api.queue("GET", "/api/v1/customers", customers_result)
+    stub_api.queue("GET", "/api/v1/branches", branches_result)
+
+    response = flask_client.get("/orders/1/delete")
+
+    assert response.status_code == 200
+    assert b"Delete ORD-1?" in response.data
+    assert b"This action cannot be undone" in response.data
+    assert b"Delete pending order" in response.data
+
+
+def test_admin_delete_calls_backend_and_returns_to_register(flask_client, stub_api) -> None:
+    stub_api.queue("GET", "/api/v1/orders/1", success(order_data()))
+    stub_api.queue(
+        "DELETE",
+        "/api/v1/orders/1",
+        success({"order_id": 1, "deleted": True}),
+    )
+
+    response = flask_client.post("/orders/1/delete")
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/orders")
+    assert stub_api.calls[1]["method"] == "DELETE"

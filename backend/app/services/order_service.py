@@ -9,7 +9,12 @@ from pydantic import BaseModel, ValidationError
 from backend.app.core.enums import AssessmentOutcome, DriverStatus, OrderStatus, VehicleStatus
 from backend.app.core.exceptions import BusinessError
 from backend.app.models.order import Branch, Customer, Order, OrderAssessment
-from backend.app.schemas.order_schema import CustomerCreateRequest, OrderCreateRequest
+from backend.app.schemas.order_schema import (
+    CustomerCreateRequest,
+    OrderCreateRequest,
+    OrderUpdateRequest,
+    SearchCriteriaRequest,
+)
 
 _PASSWORD_SALT = "abc-trans-smartfm"
 
@@ -132,11 +137,39 @@ def list_customers(client: SupabaseClientProtocol) -> list[Customer]:
     return [_validated(Customer, row, "validating customer") for row in rows]
 
 
-def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) -> Order:
-    if _select_one(client, "profiles", "customer_id", request.customer_id) is None:
+def _search_snapshot(search_criteria: SearchCriteriaRequest) -> dict[str, Any]:
+    snapshot = search_criteria.model_dump(mode="json")
+    if snapshot.get("corrected_from_order_id") is None:
+        snapshot.pop("corrected_from_order_id", None)
+    for coordinate_field in (
+        "pickup_latitude",
+        "pickup_longitude",
+        "dropoff_latitude",
+        "dropoff_longitude",
+    ):
+        if snapshot.get(coordinate_field) is None:
+            snapshot.pop(coordinate_field, None)
+    return snapshot
+
+
+def _validate_order_references(
+    client: SupabaseClientProtocol,
+    *,
+    customer_id: int,
+    origin_branch_id: int,
+) -> None:
+    if _select_one(client, "profiles", "customer_id", customer_id) is None:
         raise BusinessError(404, "Customer not found", "CUSTOMER_NOT_FOUND")
-    if _select_one(client, "branches", "branch_id", request.origin_branch_id) is None:
+    if _select_one(client, "branches", "branch_id", origin_branch_id) is None:
         raise BusinessError(404, "Branch not found", "BRANCH_NOT_FOUND")
+
+
+def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) -> Order:
+    _validate_order_references(
+        client,
+        customer_id=request.customer_id,
+        origin_branch_id=request.origin_branch_id,
+    )
 
     corrected_from_id = request.search_criteria.corrected_from_order_id
     if corrected_from_id is not None:
@@ -156,17 +189,7 @@ def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) ->
                 "ORDER_NOT_AWAITING_CLARIFICATION",
             )
 
-    snapshot = request.search_criteria.model_dump(mode="json")
-    if snapshot.get("corrected_from_order_id") is None:
-        snapshot.pop("corrected_from_order_id", None)
-    for coordinate_field in (
-        "pickup_latitude",
-        "pickup_longitude",
-        "dropoff_latitude",
-        "dropoff_longitude",
-    ):
-        if snapshot.get(coordinate_field) is None:
-            snapshot.pop(coordinate_field, None)
+    snapshot = _search_snapshot(request.search_criteria)
     payload = {
         "customer_id": request.customer_id,
         "origin_branch_id": request.origin_branch_id,
@@ -188,6 +211,91 @@ def get_order(client: SupabaseClientProtocol, order_id: int) -> Order:
     if row is None:
         raise BusinessError(404, "Order not found", "ORDER_NOT_FOUND")
     return _validated(Order, row, "validating order")
+
+
+def update_order(
+    client: SupabaseClientProtocol,
+    order_id: int,
+    request: OrderUpdateRequest,
+) -> Order:
+    order = get_order(client, order_id)
+    if order.status != OrderStatus.PENDING_APPROVAL:
+        raise BusinessError(
+            409,
+            "Only orders awaiting assessment can be edited",
+            "ORDER_NOT_EDITABLE",
+        )
+
+    corrected_from_id = order.search_criteria_snapshot.get("corrected_from_order_id")
+    if corrected_from_id is not None and request.customer_id != order.customer_id:
+        raise BusinessError(
+            409,
+            "A corrected request must remain with its original customer",
+            "CORRECTION_CUSTOMER_MISMATCH",
+        )
+
+    _validate_order_references(
+        client,
+        customer_id=request.customer_id,
+        origin_branch_id=request.origin_branch_id,
+    )
+    snapshot = _search_snapshot(request.search_criteria)
+    if corrected_from_id is not None:
+        snapshot["corrected_from_order_id"] = corrected_from_id
+    response = _database_operation(
+        "updating order",
+        lambda: (
+            client.table("orders")
+            .update(
+                {
+                    "customer_id": request.customer_id,
+                    "origin_branch_id": request.origin_branch_id,
+                    "search_criteria_snapshot": snapshot,
+                }
+            )
+            .eq("order_id", order_id)
+            .execute()
+        ),
+    )
+    rows = _database_operation("decoding updated order", lambda: _rows(response))
+    if not rows:
+        raise BusinessError(404, "Order not found", "ORDER_NOT_FOUND")
+    return _validated(Order, rows[0], "validating updated order")
+
+
+def delete_order(client: SupabaseClientProtocol, order_id: int) -> None:
+    order = get_order(client, order_id)
+    if order.status != OrderStatus.PENDING_APPROVAL:
+        raise BusinessError(
+            409,
+            "Only orders awaiting assessment can be deleted",
+            "ORDER_NOT_DELETABLE",
+        )
+
+    dependent_tables = (
+        "order_assessments",
+        "payment_methods",
+        "payments",
+        "dispatch_assignments",
+        "shipments",
+    )
+    if any(
+        _select_one(client, table_name, "order_id", order_id) is not None
+        for table_name in dependent_tables
+    ):
+        raise BusinessError(
+            409,
+            "This order already has workflow records and cannot be deleted",
+            "ORDER_HAS_WORKFLOW_RECORDS",
+        )
+
+    response = _database_operation(
+        "deleting order",
+        lambda: client.table("orders").delete().eq("order_id", order_id).execute(),
+    )
+    rows = _database_operation("decoding deleted order", lambda: _rows(response))
+    if not rows:
+        raise BusinessError(404, "Order not found", "ORDER_NOT_FOUND")
 
 
 def list_orders(

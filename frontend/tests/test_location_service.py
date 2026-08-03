@@ -69,3 +69,48 @@ def test_geocoder_returns_safe_provider_errors(response, expected_code):
         geocoder.geocode("District 1")
 
     assert error.value.code == expected_code
+
+
+def test_suggestions_keep_full_address_context_and_resolve_canonical_address():
+    session = StubSession(
+        [
+            StubResponse(
+                {
+                    "predictions": [
+                        {
+                            "placeId": "place-2",
+                            "mainText": "123 Nguyễn Huệ",
+                            "secondaryText": "Phường Bến Nghé, Quận 1, Hồ Chí Minh",
+                            "description": (
+                                "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, "
+                                "Thành phố Hồ Chí Minh, Việt Nam"
+                            ),
+                        }
+                    ]
+                }
+            ),
+            StubResponse(
+                {
+                    "result": {
+                        "lat": "10.7736",
+                        "lon": "106.7032",
+                        "address": (
+                            "123 Nguyễn Huệ, Phường Bến Nghé, Quận 1, "
+                            "Thành phố Hồ Chí Minh, Việt Nam"
+                        ),
+                    }
+                }
+            ),
+        ]
+    )
+    geocoder = GoGoDukGeocoder("secret-key", session=session)
+
+    suggestions = geocoder.suggest("123 Nguyễn Huệ")
+    resolved = geocoder.resolve_place(
+        suggestions[0].place_id, fallback_address=suggestions[0].label
+    )
+
+    assert suggestions[0].primary_text == "123 Nguyễn Huệ"
+    assert "Quận 1" in suggestions[0].secondary_text
+    assert resolved.address.startswith("123 Nguyễn Huệ")
+    assert resolved.latitude == 10.7736

@@ -75,7 +75,7 @@ def _build_action_groups(role, lifecycles):
     groups = []
     if role == "admin":
         specs = [
-            ("Resource conflicts", "No driver or vehicle is shared by active orders", "conflict"),
+            ("Ready to close", "Delivered and paid orders ready for final closure", "close"),
             ("Assessment queue", "New requests awaiting an A1 decision", "assessment"),
             ("Payment attention", "Approved or failed A2 records needing review", "payment"),
             ("Ready for dispatch", "Orders eligible for A3 resource assignment", "dispatch"),
@@ -120,10 +120,17 @@ def _build_action_groups(role, lifecycles):
             description = "Review the connected lifecycle."
 
             if role == "admin":
-                if key == "conflict" and dispatch.get("resource_conflicts"):
-                    matches, label = True, "Review resource conflict"
-                    href = url_for("tracking.view_tracking", order_id=order_id)
-                    description = "; ".join(dispatch["resource_conflicts"])
+                if (
+                    key == "close"
+                    and status == "DISPATCHED"
+                    and milestone == "DELIVERED"
+                    and payment.get("status") == "PAID"
+                ):
+                    matches, label = True, "Close completed order"
+                    description = (
+                        "Delivery and payment are confirmed. Close the workflow and preserve "
+                        "the final record."
+                    )
                 elif key == "assessment" and status == "PENDING_APPROVAL":
                     matches, label, description = (
                         True,
@@ -207,7 +214,13 @@ def _build_action_groups(role, lifecycles):
                     matches, label = True, "Open assignment"
                     href = url_for("tracking.view_tracking", order_id=order_id)
                     description = "Review this assigned delivery record."
-                elif key == "start" and shipment and not tracking:
+                elif (
+                    key == "start"
+                    and status == "DISPATCHED"
+                    and shipment
+                    and milestone in {"PICKED_UP", "IN_TRANSIT"}
+                    and not tracking
+                ):
                     matches, label = True, "Open assignment — start tracking"
                     href = url_for("tracking.view_tracking", order_id=order_id)
                     description = "Create the A4 tracking stream."
@@ -244,7 +257,7 @@ def _dashboard_focus(role, groups):
     """Return one dominant action and remove its duplicate from supporting queues."""
     priorities = {
         "admin": [
-            "Resource conflicts",
+            "Ready to close",
             "Assessment queue",
             "Payment attention",
             "Ready for dispatch",

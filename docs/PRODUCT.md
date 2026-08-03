@@ -37,7 +37,9 @@ successful paths and friendly validation/authorization failures without exposing
 
 - Selected scope is A1 Order & Assessment, A2 Payment, A3 Dispatch, and A4 Tracking & POD.
 - Gateway outcomes are simulated; COD and Postpaid are deferred-settlement strategies.
-- Orders are immutable after creation. Clarification requires a corrected new request.
+- Administrators may edit or delete an order only while it is awaiting assessment. Assessment
+  and every downstream A2-A4 record lock the order as an immutable audit record; clarification
+  requires a corrected new request.
 - Supabase/PostgreSQL is the live persistence target; Flask renders the UI and FastAPI owns
   validation/application services.
 - The browser must not receive Supabase service credentials or call Supabase directly.
@@ -49,7 +51,7 @@ successful paths and friendly validation/authorization failures without exposing
 - Dispatch intelligence explains branch, availability, and volume-capacity eligibility while the
   mutation remains authoritative.
 - Tracking uses refresh-based schematic GPS visualisation; no WebSocket or external map is claimed.
-- Clarification corrections retain the original immutable order and store an optional
+- Clarification corrections retain the original locked order and store an optional
   `corrected_from_order_id` inside the existing search snapshot JSON.
 
 ## Brand Commitments

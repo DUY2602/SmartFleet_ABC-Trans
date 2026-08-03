@@ -266,9 +266,6 @@ def view_tracking(order_id: int):
                         timeline=build_lifecycle_timeline(lifecycle),
                         route_visual=build_tracking_visual((tracking or {}).get("points")),
                         tracking_events=build_tracking_events(shipment, bool(pod)),
-                        resource_conflicts=(lifecycle.get("dispatch") or {}).get(
-                            "resource_conflicts", []
-                        ),
                         error_message=None,
                         form_values=values,
                         field_errors={
@@ -314,7 +311,6 @@ def view_tracking(order_id: int):
         timeline=build_lifecycle_timeline(lifecycle),
         route_visual=build_tracking_visual((tracking or {}).get("points")),
         tracking_events=build_tracking_events(shipment, bool(pod)),
-        resource_conflicts=(lifecycle.get("dispatch") or {}).get("resource_conflicts", []),
         error_message=_safe_error_message(context_error) if context_error else None,
         form_values={},
         field_errors={},
