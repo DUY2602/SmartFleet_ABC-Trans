@@ -98,6 +98,30 @@ document.addEventListener("DOMContentLoaded", () => {
   var markers = [];
   var routeTimer = null;
   var gdkKey = window.GDK_KEY || "";
+  var pickupLatitude = document.getElementById("pickup_latitude");
+  var pickupLongitude = document.getElementById("pickup_longitude");
+  var dropoffLatitude = document.getElementById("dropoff_latitude");
+  var dropoffLongitude = document.getElementById("dropoff_longitude");
+
+  function storeRouteCoordinates(pickup, dropoff) {
+    if (!pickupLatitude || !pickupLongitude || !dropoffLatitude || !dropoffLongitude) return;
+    pickupLatitude.value = Number(pickup.lat).toFixed(6);
+    pickupLongitude.value = Number(pickup.lon).toFixed(6);
+    dropoffLatitude.value = Number(dropoff.lat).toFixed(6);
+    dropoffLongitude.value = Number(dropoff.lon).toFixed(6);
+  }
+
+  function clearAddressCoordinates(input) {
+    if (input === pickupInput) {
+      if (pickupLatitude) pickupLatitude.value = "";
+      if (pickupLongitude) pickupLongitude.value = "";
+    } else if (input === dropoffInput) {
+      if (dropoffLatitude) dropoffLatitude.value = "";
+      if (dropoffLongitude) dropoffLongitude.value = "";
+    }
+    delete input.dataset.latitude;
+    delete input.dataset.longitude;
+  }
 
   var markerIcon = function (label, bg) {
     return L.divIcon({
@@ -125,6 +149,7 @@ document.addEventListener("DOMContentLoaded", () => {
         showInfo("Could not find coordinates for the addresses", "", true);
         return;
       }
+      storeRouteCoordinates(a, b);
 
       var osrmUrl =
         "https://router.project-osrm.org/route/v1/driving/" +
@@ -181,6 +206,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function geocode(address, inputEl) {
+    if (inputEl && inputEl.dataset.latitude && inputEl.dataset.longitude) {
+      return {
+        lat: parseFloat(inputEl.dataset.latitude),
+        lon: parseFloat(inputEl.dataset.longitude),
+      };
+    }
     if (gdkKey && inputEl) {
       var pid = inputEl.dataset.placeId || "";
       if (pid) {
@@ -303,6 +334,8 @@ document.addEventListener("DOMContentLoaded", () => {
               e.preventDefault();
               input.value = r.display_name;
               delete input.dataset.placeId;
+              input.dataset.latitude = r.lat;
+              input.dataset.longitude = r.lon;
               hide();
               if (onPick) onPick();
             });
@@ -332,10 +365,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   pickupInput.addEventListener("input", function () {
     delete pickupInput.dataset.placeId;
+    clearAddressCoordinates(pickupInput);
     scheduleRoute();
   });
   dropoffInput.addEventListener("input", function () {
     delete dropoffInput.dataset.placeId;
+    clearAddressCoordinates(dropoffInput);
     scheduleRoute();
   });
 })();

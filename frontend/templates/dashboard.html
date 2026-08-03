@@ -2,12 +2,21 @@
 {% from "components/status_badge.html" import status_badge %}
 {% block title %}Action Centre — SmartFleet{% endblock %}
 
+{% set groups = supporting_groups | default([], true) %}
+{% set filled = groups | selectattr('items') | list %}
+{% set primary_queue = filled[0] if filled else none %}
+{% set secondary_queues = [] %}
+{% for group in groups %}
+  {% if primary_queue is none or group.title != primary_queue.title %}
+    {% set _ = secondary_queues.append(group) %}
+  {% endif %}
+{% endfor %}
+
 {% block content %}
 <main class="sf-command-page sf-dashboard sf-dashboard--{{ user.role }}">
-  <header class="sf-page-heading">
+  <header class="sf-dash-head">
     <div>
-      <span>{{ 'Fleet Action Centre' if user.role == 'admin' else ('Driver Action Centre' if user.role == 'driver' else 'Customer Action Centre') }}</span>
-      <h1>{{ 'Operations overview' if user.role == 'admin' else ('Today\'s deliveries' if user.role == 'driver' else 'Your deliveries') }}</h1>
+      <h1>{{ 'Fleet Action Centre' if user.role == 'admin' else ('Driver Action Centre' if user.role == 'driver' else 'Customer Action Centre') }}</h1>
       <p>{{ 'Start with the highest-priority safe action, then review the remaining queues.' if user.role == 'admin' else ('Your next assigned-delivery action is shown first.' if user.role == 'driver' else 'See what is happening now and what you need to do next.') }}</p>
     </div>
     <div class="sf-page-actions">
@@ -24,15 +33,28 @@
     </div>
   {% endif %}
 
+  {% if pipeline %}
+    <ol class="sf-pipeline-rail" aria-label="Records held at each stage">
+      {% for stage in pipeline %}
+        <li class="{{ 'has-work' if stage.count else 'is-clear' }}">
+          <span class="sf-pipeline-code">{{ stage.code }}</span>
+          <span class="sf-pipeline-count">{{ stage.count }}</span>
+          <span class="sf-pipeline-label">{{ stage.label }}</span>
+          <span class="sf-pipeline-caption">{{ stage.caption }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+  {% endif %}
+
   {% if featured_action %}
     <section class="sf-focus-action" aria-labelledby="focus-action-title">
       <div class="sf-focus-action__copy">
         <span>{{ featured_action.group_title }}</span>
+        <h2 id="focus-action-title">{{ featured_action.label }}</h2>
         <div class="sf-focus-action__record">
           <code>{{ featured_action.identifier }}</code>
           {{ status_badge(featured_action.status) }}
         </div>
-        <h2 id="focus-action-title">{{ featured_action.label }}</h2>
         <p class="sf-focus-action__route">{{ featured_action.route }}</p>
         <p>{{ featured_action.description }}</p>
       </div>
@@ -42,47 +64,75 @@
     </section>
   {% endif %}
 
-  <dl class="sf-command-metrics sf-action-metrics" aria-label="Current workload">
-    {% for group in action_groups %}
-      <div><dt>{{ group.title }}</dt><dd>{{ group['items']|length }}</dd></div>
-    {% endfor %}
-  </dl>
+  <div class="sf-work-grid">
+    <section class="sf-queue-primary" aria-labelledby="primary-queue-title">
+      <header>
+        <h2 id="primary-queue-title">{{ primary_queue.title if primary_queue else 'Current work' }}</h2>
+        <span>{{ primary_queue['items']|length if primary_queue else 0 }}</span>
+      </header>
+      {% if primary_queue %}
+        <ol class="sf-queue-rows">
+          {% for item in primary_queue['items'] %}
+            <li>
+              <div class="sf-queue-row__record">
+                <code>{{ item.identifier }}</code>
+                {{ status_badge(item.status) }}
+              </div>
+              <div class="sf-queue-row__copy">
+                <strong title="{{ item.route }}">{{ item.route }}</strong>
+                <p>{{ item.description }}</p>
+              </div>
+              <a href="{{ item.href }}">{{ item.label }}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+              </a>
+            </li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <div class="sf-queue-clear">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 9h20v16H6zM10 5h12v4M10 15h12M10 20h8"/></svg>
+          <strong>No action is waiting for you</strong>
+          <p>{{ 'New customer requests will appear here as they arrive.' if user.role == 'admin' else ('New assignments appear here once an administrator dispatches them.' if user.role == 'driver' else 'Create a delivery request to start a new shipment.') }}</p>
+        </div>
+      {% endif %}
+    </section>
 
-  <section class="sf-action-centre" aria-labelledby="action-centre-title">
-    <div class="sf-section-head">
-      <div><h2 id="action-centre-title">{{ 'Remaining work' if featured_action else 'Current work' }}</h2><p>Only actions allowed by the current lifecycle state are shown.</p></div>
-    </div>
-    <div class="sf-action-columns">
-      {% for group in supporting_groups %}
-        <section class="sf-action-lane" aria-labelledby="action-lane-{{ loop.index }}">
-          <header><h3 id="action-lane-{{ loop.index }}">{{ group.title }}</h3><span>{{ group['items']|length }}</span></header>
-          {% if group['items'] %}
-            <ol>
-              {% for item in group['items'] %}
-                <li>
-                  <div class="sf-action-record">
-                    <code>{{ item.identifier }}</code>
-                    {{ status_badge(item.status) }}
-                  </div>
-                  <strong title="{{ item.route }}">{{ item.route }}</strong>
-                  <p>{{ item.description }}</p>
-                  <a href="{{ item.href }}">{{ item.label }}
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
-                  </a>
-                </li>
-              {% endfor %}
-            </ol>
-          {% else %}
-            <div class="sf-lane-empty">
-              <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 9h20v16H6zM10 5h12v4M10 15h12M10 20h8"/></svg>
-              <strong>Queue clear</strong>
-              <p>{{ group.empty_copy }}.</p>
-            </div>
-          {% endif %}
-        </section>
-      {% endfor %}
-    </div>
-  </section>
+    <aside class="sf-queue-bay" aria-labelledby="queue-bay-title">
+      <h2 id="queue-bay-title">Other queues</h2>
+      <p class="sf-queue-bay__note">Only actions allowed by the current lifecycle state are shown.</p>
+      <ul>
+        {% for group in secondary_queues %}
+          <li class="{{ 'is-empty' if not group['items'] else 'has-work' }}">
+            {% if group['items'] %}
+              <details>
+                <summary>
+                  <span class="sf-bay-count">{{ group['items']|length }}</span>
+                  <span class="sf-bay-title">{{ group.title }}</span>
+                  <svg class="sf-bay-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <ol>
+                  {% for item in group['items'] %}
+                    <li>
+                      <div><code>{{ item.identifier }}</code>{{ status_badge(item.status) }}</div>
+                      <strong title="{{ item.route }}">{{ item.route }}</strong>
+                      <p>{{ item.description }}</p>
+                      <a href="{{ item.href }}">{{ item.label }}</a>
+                    </li>
+                  {% endfor %}
+                </ol>
+              </details>
+            {% else %}
+              <div class="sf-bay-static">
+                <span class="sf-bay-count">0</span>
+                <span class="sf-bay-title">{{ group.title }}</span>
+                <small>{{ group.empty_copy }}</small>
+              </div>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </aside>
+  </div>
 
   {% if not lifecycles %}
     <section class="sf-empty-work sf-dashboard-empty">

@@ -172,6 +172,12 @@ def setup_payment(order_id: int):
         )
     if not _can_manage_customer_payment(order_result.data):
         return render_template("error.html", message="You cannot access this payment."), 403
+    if order_result.data.get("status") != "APPROVED_PENDING_PAYMENT":
+        flash(
+            "Payment setup is locked because this order is not awaiting payment.",
+            "warning",
+        )
+        return redirect(url_for("orders.view_order", order_id=order_id))
 
     if request.method == "GET":
         existing = api.get(f"/api/v1/payments/methods/order/{order_id}")
@@ -292,6 +298,27 @@ def process_payment(order_id: int):
     if not csrf_is_valid():
         return render_template("error.html", message="The form expired. Please try again."), 400
 
+    method_type = method["method_type"]
+    if (
+        existing
+        and existing.get("status") == "PENDING"
+        and method_type == "GATEWAY"
+        and existing.get("payment_id")
+    ):
+        payment_status = "FAILED" if request.form.get("simulate_failure") == "yes" else "PAID"
+        result = api.patch(
+            f"/api/v1/payments/{existing['payment_id']}/status",
+            json={"status": payment_status},
+        )
+        if not result.success:
+            flash(_safe_error_message(result), "error")
+            return redirect(url_for("payments.process_payment", order_id=order_id))
+        if payment_status == "PAID":
+            flash("Payment authorization completed. The order is ready for dispatch.", "success")
+            return redirect(url_for("payments.view_receipt", order_id=order_id))
+        flash("Gateway authorization failed. Correct the issue and retry.", "error")
+        return redirect(url_for("payments.process_payment", order_id=order_id))
+
     if existing and existing.get("status") != "FAILED":
         flash("Payment already exists for this order.", "info")
         return redirect(url_for("orders.view_order", order_id=order_id))
@@ -331,7 +358,6 @@ def process_payment(order_id: int):
             422,
         )
 
-    method_type = method["method_type"]
     payment_status = "PENDING"
     if method_type == "GATEWAY":
         payment_status = "FAILED" if values.get("simulate_failure") == "yes" else "PAID"

@@ -45,17 +45,25 @@ class AvailableDriversData(BaseModel):
     drivers: list[DriverResponse]
 
 
+class ActiveResourceAssignmentResponse(BaseModel):
+    assignment_id: int
+    order_id: int
+    milestone: str
+
+
 class VehicleEligibilityResponse(VehicleResponse):
     branch_name: str
     eligible: bool
     reasons: list[str]
     remaining_capacity_volume: Decimal
+    active_orders: list[ActiveResourceAssignmentResponse] = Field(default_factory=list)
 
 
 class DriverEligibilityResponse(DriverResponse):
     branch_name: str
     eligible: bool
     reasons: list[str]
+    active_orders: list[ActiveResourceAssignmentResponse] = Field(default_factory=list)
 
 
 class DispatchResourceIntelligenceData(BaseModel):
@@ -65,6 +73,8 @@ class DispatchResourceIntelligenceData(BaseModel):
     origin_branch_name: str
     cargo_weight_kg: Decimal
     cargo_volume_m3: Decimal
+    dispatch_ready: bool
+    dispatch_blockers: list[str]
     vehicles: list[VehicleEligibilityResponse]
     drivers: list[DriverEligibilityResponse]
 
@@ -72,6 +82,7 @@ class DispatchResourceIntelligenceData(BaseModel):
 __all__ = [
     "AvailableDriversData",
     "AvailableVehiclesData",
+    "ActiveResourceAssignmentResponse",
     "DispatchResourceIntelligenceData",
     "DispatchCreateRequest",
     "DispatchAssignmentResponse",

@@ -157,6 +157,43 @@ class TestUpdateMilestone:
         assert vehicle.status == VehicleStatus.AVAILABLE
         assert driver.status == DriverStatus.AVAILABLE
 
+    def test_terminal_milestone_keeps_resources_reserved_for_other_active_delivery(
+        self, fake_supabase
+    ):
+        fake_supabase.add_order(
+            order_id=72,
+            status=OrderStatus.CONFIRMED_FOR_DISPATCH.value,
+        )
+        _, shipment = DispatchService.create_dispatch_assignment(
+            fake_supabase,
+            DispatchCreateRequest(order_id=72, vehicle_id=1, driver_id=1),
+        )
+        conflicting_assignment = fake_supabase.insert_row(
+            "dispatch_assignments",
+            {"order_id": 73, "vehicle_id": 1, "driver_id": 1},
+        )
+        fake_supabase.add_shipment(
+            order_id=73,
+            assignment_id=conflicting_assignment["assignment_id"],
+            milestone="IN_TRANSIT",
+        )
+        TrackingService.update_milestone(
+            fake_supabase,
+            shipment.shipment_id,
+            ShipmentMilestone.IN_TRANSIT,
+        )
+
+        TrackingService.update_milestone(
+            fake_supabase,
+            shipment.shipment_id,
+            ShipmentMilestone.DELIVERED,
+        )
+
+        vehicle = DispatchService.get_vehicle(fake_supabase, 1)
+        driver = DispatchService.get_driver(fake_supabase, 1)
+        assert vehicle.status == VehicleStatus.IN_USE
+        assert driver.status == DriverStatus.ASSIGNED
+
 
 class TestCreatePod:
     def test_creates_pod_for_delivered_shipment(self, fake_supabase):

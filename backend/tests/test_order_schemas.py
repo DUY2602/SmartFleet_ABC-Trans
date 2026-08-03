@@ -25,6 +25,42 @@ def test_valid_order_request() -> None:
     assert request.search_criteria.volume_m3 == 8.5
 
 
+def test_complete_route_coordinates_are_accepted() -> None:
+    payload = valid_order_payload()
+    payload["search_criteria"].update(
+        {
+            "pickup_latitude": 10.7769,
+            "pickup_longitude": 106.7009,
+            "dropoff_latitude": 10.8231,
+            "dropoff_longitude": 106.6297,
+        }
+    )
+
+    criteria = OrderCreateRequest.model_validate(payload).search_criteria
+
+    assert criteria.pickup_latitude == 10.7769
+    assert criteria.dropoff_longitude == 106.6297
+
+
+def test_partial_or_out_of_service_route_coordinates_are_rejected() -> None:
+    partial = valid_order_payload()
+    partial["search_criteria"]["pickup_latitude"] = 10.7769
+    outside_vietnam = valid_order_payload()
+    outside_vietnam["search_criteria"].update(
+        {
+            "pickup_latitude": 50,
+            "pickup_longitude": 50,
+            "dropoff_latitude": 10.8231,
+            "dropoff_longitude": 106.6297,
+        }
+    )
+
+    with pytest.raises(ValidationError):
+        OrderCreateRequest.model_validate(partial)
+    with pytest.raises(ValidationError):
+        OrderCreateRequest.model_validate(outside_vietnam)
+
+
 def test_locations_are_trimmed_and_service_type_is_normalized() -> None:
     payload = valid_order_payload()
     payload["search_criteria"].update(

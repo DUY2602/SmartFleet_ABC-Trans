@@ -4,106 +4,117 @@
 
 {% block content %}
 <section id="home" class="sf-landing-hero">
-  <div class="sf-landing-chassis" aria-hidden="true">
-    <span>ABC TRANS / OPERATING SYSTEM</span>
-    <span>ORDER · PAYMENT · DISPATCH · DELIVERY</span>
-  </div>
-  <div class="mx-auto grid w-full max-w-[90rem] gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.05fr_.95fr] lg:px-8 lg:py-20">
-    <div class="flex flex-col justify-center">
-      <h1 class="max-w-4xl font-display text-6xl font-extrabold uppercase leading-[0.88] tracking-[-0.035em] text-white sm:text-7xl lg:text-[6rem]">
-        Deliver with clarity.<br><span>Follow every step.</span>
-      </h1>
-      <p class="mt-7 max-w-2xl text-lg leading-8 text-brand-300">
-        Request transport, choose how to pay, follow shipment progress, and receive proof of
-        delivery in one secure, connected service. One shipment. Four controlled stages.
-      </p>
-      <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-        {% if is_authenticated() %}
-          <a class="sf-signal-action" href="{{ url_for('dashboard.index') }}">Open command center</a>
-        {% else %}
-          <a class="sf-signal-action" href="{{ url_for('auth.register') }}">Create a delivery request</a>
-          <a class="sf-outline-action" href="{{ url_for('auth.login') }}">Sign in to operate</a>
-        {% endif %}
+  <div class="sf-hero-inner">
+    <div class="sf-hero-grid">
+      <div class="sf-hero-copy">
+        <h1 class="sf-hero-title">Deliver with clarity.<br><span>Follow every step.</span></h1>
+
+        <p class="sf-hero-lede">
+          Request transport, choose how to pay, follow shipment progress, and receive proof of
+          delivery in one secure, connected service.
+        </p>
+        <p class="sf-hero-claim">One shipment. Four controlled stages.</p>
+
+        <div class="sf-hero-actions">
+          {% if is_authenticated() %}
+            <a class="sf-signal-action" href="{{ url_for('dashboard.index') }}">Open command center</a>
+          {% else %}
+            <a class="sf-signal-action" href="{{ url_for('auth.register') }}">Create a delivery request</a>
+            <a class="sf-outline-action" href="{{ url_for('auth.login') }}">Sign in to operate</a>
+          {% endif %}
+        </div>
+
+        <ul class="sf-hero-proof">
+          <li class="sf-proof-point">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+            Clear status at every step
+          </li>
+          <li class="sf-proof-point">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6.5V12c0 5 3.4 8.2 8 9 4.6-.8 8-4 8-9V6.5z"/><path d="m9 12 2 2 4-4"/></svg>
+            Protected customer access
+          </li>
+          <li class="sf-proof-point">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8.5h5M9.5 12.5h5"/></svg>
+            Receipt and delivery evidence
+          </li>
+        </ul>
       </div>
-      <div class="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-brand-300">
-        <span class="sf-proof-point"><i></i> Clear status at every step</span>
-        <span class="sf-proof-point"><i></i> Protected customer access</span>
-        <span class="sf-proof-point"><i></i> Receipt and delivery evidence</span>
+
+      <div class="sf-hero-visual">
+        <div class="sf-hero-console" aria-label="Illustrative SmartFleet workflow">
+          <div class="sf-console-head">
+            <div>
+              <small>Illustrative workflow</small>
+              <strong>SF / A1—A4</strong>
+            </div>
+            <span>Controlled</span>
+          </div>
+          <figure class="sf-console-map">
+            <img src="{{ url_for('static', filename='img/hero-route-map.svg') }}"
+                 alt="Schematic route: pickup branch complete, shipment in transit, recipient drop-off pending."
+                 width="760" height="300" decoding="async">
+          </figure>
+          <ol class="sf-hero-stages">
+            <li class="is-complete">
+              <span>A1</span>
+              <div><strong>Order &amp; assessment</strong><small>Approved</small></div>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+            </li>
+            <li class="is-complete">
+              <span>A2</span>
+              <div><strong>Payment</strong><small>Confirmed</small></div>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+            </li>
+            <li class="is-active">
+              <span>A3</span>
+              <div><strong>Dispatch</strong><small>Vehicle + driver next</small></div>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/></svg>
+            </li>
+            <li class="is-pending">
+              <span>A4</span>
+              <div><strong>Tracking &amp; POD</strong><small>Ready after dispatch</small></div>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11a2 2 0 0 1 2 2v7M8 7h7M8 11h4m2 7 2 2 5-6"/></svg>
+            </li>
+          </ol>
+          <div class="sf-console-action">
+            <div><small>Next valid action</small><strong>Assign vehicle &amp; driver</strong></div>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6"/></svg>
+          </div>
+        </div>
+        <p class="sf-hero-disclaimer">Illustrative state only. Signed-in screens use data returned by the configured backend.</p>
       </div>
     </div>
 
-    <div class="sf-hero-console" aria-label="Illustrative SmartFleet workflow">
-      <div class="sf-console-head">
-        <div>
-          <small>ILLUSTRATIVE WORKFLOW</small>
-          <strong>SF / A1—A4</strong>
-        </div>
-        <span>CONTROLLED</span>
-      </div>
-      <ol class="sf-hero-stages">
-        <li class="is-complete">
-          <span>A1</span>
-          <div><strong>Order &amp; assessment</strong><small>Approved</small></div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-        </li>
-        <li class="is-complete">
-          <span>A2</span>
-          <div><strong>Payment</strong><small>Confirmed</small></div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-        </li>
-        <li class="is-active">
-          <span>A3</span>
-          <div><strong>Dispatch</strong><small>Vehicle + driver next</small></div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11v10H3zM14 9h4l3 3v4h-7z"/></svg>
-        </li>
-        <li>
-          <span>A4</span>
-          <div><strong>Tracking &amp; POD</strong><small>Ready after dispatch</small></div>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11a2 2 0 0 1 2 2v7M8 7h7M8 11h4m2 7 2 2 5-6"/></svg>
-        </li>
-      </ol>
-      <div class="sf-console-action">
-        <div><small>NEXT VALID ACTION</small><strong>Assign vehicle &amp; driver</strong></div>
-        <span aria-hidden="true">→</span>
-      </div>
-      <p class="mt-3 text-xs leading-5 text-brand-400">Illustrative state only. Signed-in screens use data returned by the configured backend.</p>
-    </div>
   </div>
 </section>
 
 <section id="services" class="sf-workflow-section">
-  <div class="mx-auto w-full max-w-[90rem] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-    <div class="grid gap-8 lg:grid-cols-[.7fr_1.3fr] lg:items-end">
-      <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.92] text-ink-950 sm:text-6xl">Know what happens next.</h2>
-      <p class="max-w-3xl text-lg leading-8 text-ink-600">
-        SmartFleet keeps your request, payment, dispatch, and delivery evidence connected.
-        You see the information and action you need without seeing another customer’s data.
-      </p>
-    </div>
+  <div class="mx-auto w-full max-w-[90rem] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+    <h2 class="sf-section-title">Know what happens next.</h2>
     {{ shipment_stage_rail(active='a3', compact=false) }}
     <div class="sf-capability-ledger mt-12">
       <div>
         <span>A1</span>
         <h3>Order &amp; assessment</h3>
-        <p>Tell us where to collect and deliver, plus the size and type of goods. Operations reviews the request before payment.</p>
+        <p>Pickup, drop-off, size and goods type. Reviewed before payment.</p>
         <strong>Customer creates · Admin assesses</strong>
       </div>
       <div>
         <span>A2</span>
         <h3>Payment</h3>
-        <p>See the assessed amount and choose an available payment method, with clear retry or deferred-payment guidance.</p>
+        <p>Pay the assessed amount online, or settle on delivery.</p>
         <strong>Customer pays · Admin confirms COD</strong>
       </div>
       <div>
         <span>A3</span>
         <h3>Dispatch</h3>
-        <p>Operations assigns an available vehicle and driver that match the pickup branch and required cargo capacity.</p>
+        <p>A vehicle and driver matched to the branch and cargo capacity.</p>
         <strong>Admin assigns · Driver receives</strong>
       </div>
       <div>
         <span>A4</span>
         <h3>Tracking &amp; POD</h3>
-        <p>Follow shipment milestones and recorded locations, then view recipient proof after safe delivery.</p>
+        <p>Milestones, recorded locations, then recipient proof.</p>
         <strong>Driver updates · Customer follows</strong>
       </div>
     </div>
@@ -111,52 +122,52 @@
 </section>
 
 <section id="about" class="sf-role-desk">
-  <div class="mx-auto w-full max-w-[90rem] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-    <div class="grid gap-12 lg:grid-cols-[.8fr_1.2fr]">
-      <div>
-        <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.92] text-white sm:text-6xl">One system. Three operational views.</h2>
-        <p class="mt-6 max-w-xl text-lg leading-8 text-brand-300">The interface changes emphasis by role while preserving the same shipment truth and stage vocabulary.</p>
-      </div>
-      <div class="sf-role-ledger">
-        <article>
-          <span>CUSTOMER</span>
-          <div><h3>Create, correct and follow</h3><p>Place delivery requests, resolve validation, choose payment and follow dispatch through POD.</p></div>
-          <strong>A1 · A2 · A4</strong>
-        </article>
-        <article>
-          <span>ADMIN</span>
-          <div><h3>Assess, confirm and dispatch</h3><p>Resolve order readiness, confirm supported payments and assign available fleet resources.</p></div>
-          <strong>A1 · A2 · A3 · A4</strong>
-        </article>
-        <article>
-          <span>DRIVER</span>
-          <div><h3>Operate assigned deliveries</h3><p>See only assigned work, update tracking events and record proof of delivery.</p></div>
-          <strong>A3 · A4</strong>
-        </article>
-      </div>
+  <div class="mx-auto w-full max-w-[90rem] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+    <h2 class="sf-section-title is-inverse">One system. Three operational views.</h2>
+    <div class="sf-role-ledger mt-12">
+      <article>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>
+        </span>
+        <h3>Customer</h3>
+        <p>Request, pay, follow through to proof of delivery.</p>
+        <strong>A1 · A2 · A4</strong>
+      </article>
+      <article>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m9 13 2 2 4-4"/></svg>
+        </span>
+        <h3>Administrator</h3>
+        <p>Approve orders, confirm payment, assign fleet.</p>
+        <strong>A1 · A2 · A3 · A4</strong>
+      </article>
+      <article>
+        <span aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/></svg>
+        </span>
+        <h3>Driver</h3>
+        <p>Only assigned work. Update tracking, record POD.</p>
+        <strong>A3 · A4</strong>
+      </article>
     </div>
   </div>
 </section>
 
 <section class="sf-state-section">
-  <div class="mx-auto grid w-full max-w-[90rem] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[.7fr_1.3fr] lg:px-8 lg:py-24">
-    <div>
-      <h2 class="font-display text-5xl font-extrabold uppercase leading-[0.92] text-ink-950">Designed for the moment work goes wrong.</h2>
-      <p class="mt-6 text-lg leading-8 text-ink-600">Empty, loading, validation, permission and service errors name the problem and the recovery—never database internals.</p>
-    </div>
-    <div class="sf-state-board">
-      <div class="is-success"><span>READY</span><strong>Payment confirmed for dispatch</strong><p>The shipment can move to vehicle and driver assignment.</p></div>
-      <div class="is-warning"><span>ACTION</span><strong>Payment attempt needs attention</strong><p>Try again using the same payment setup. Attempts remain bounded.</p></div>
-      <div class="is-error"><span>RECOVERY</span><strong>Delivery data is temporarily unavailable</strong><p>Your work was not discarded. Reload or return to the order list.</p></div>
+  <div class="mx-auto w-full max-w-[90rem] px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+    <h2 class="sf-section-title">Every state names its recovery.</h2>
+    <div class="sf-state-board mt-10">
+      <div class="is-success"><span>READY</span><strong>Payment confirmed for dispatch</strong><p>Move to vehicle and driver assignment.</p></div>
+      <div class="is-warning"><span>ACTION</span><strong>Payment attempt needs attention</strong><p>Retry with the same setup. Attempts are bounded.</p></div>
+      <div class="is-error"><span>RECOVERY</span><strong>Delivery data is temporarily unavailable</strong><p>Nothing was discarded. Reload or return to orders.</p></div>
     </div>
   </div>
 </section>
 
 <section id="contact" class="sf-close">
-  <div class="mx-auto flex w-full max-w-[90rem] flex-col gap-8 px-4 py-16 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-20">
+  <div class="mx-auto flex w-full max-w-[90rem] flex-col gap-8 px-4 py-14 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-16">
     <div>
-      <h2 class="font-display text-5xl font-extrabold uppercase leading-none text-white sm:text-6xl">Move the shipment, not the paperwork.</h2>
-      <p class="mt-4 max-w-2xl text-lg text-brand-300">Start with a customer request or sign in to continue the role-specific workflow.</p>
+      <h2 class="sf-section-title is-inverse">Move the shipment, not the paperwork.</h2>
     </div>
     <div class="flex flex-col gap-3 sm:flex-row">
       {% if is_authenticated() %}

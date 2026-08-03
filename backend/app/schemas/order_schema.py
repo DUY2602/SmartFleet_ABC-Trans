@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import Any
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 from backend.app.core.enums import (
     AccountClass,
@@ -78,11 +78,29 @@ GOODS_TYPES = {"DOCUMENT", "ELECTRONICS", "FURNITURE", "FOOD", "OTHER"}
 class SearchCriteriaRequest(BaseModel):
     pickup_location: str
     dropoff_location: str
+    pickup_latitude: float | None = Field(default=None, ge=8, le=24)
+    pickup_longitude: float | None = Field(default=None, ge=102, le=110)
+    dropoff_latitude: float | None = Field(default=None, ge=8, le=24)
+    dropoff_longitude: float | None = Field(default=None, ge=102, le=110)
     weight_kg: float = Field(gt=0)
     volume_m3: float = Field(gt=0)
     service_type: str | None = None
     goods_type: str | None = None
     corrected_from_order_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def require_complete_route_coordinates(self):
+        coordinates = (
+            self.pickup_latitude,
+            self.pickup_longitude,
+            self.dropoff_latitude,
+            self.dropoff_longitude,
+        )
+        if any(value is not None for value in coordinates) and not all(
+            value is not None for value in coordinates
+        ):
+            raise ValueError("Pickup and drop-off coordinates must be supplied together")
+        return self
 
     @field_validator("goods_type")
     @classmethod
@@ -228,6 +246,7 @@ class OrderDispatchResponse(BaseModel):
     vehicle: DispatchVehicleBrief | None = None
     driver: DispatchDriverBrief | None = None
     shipment: ShipmentBrief | None = None
+    resource_conflicts: list[str] = Field(default_factory=list)
 
 
 class TrackingPointBrief(BaseModel):

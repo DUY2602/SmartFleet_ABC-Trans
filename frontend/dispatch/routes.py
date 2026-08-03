@@ -110,6 +110,12 @@ def assign(order_id: int):
         ), 503
 
     resource_view = _resource_view(vehicles, drivers)
+    dispatch_ready = intelligence.get("dispatch_ready")
+    if not isinstance(dispatch_ready, bool):
+        dispatch_ready = order.get("status") == "CONFIRMED_FOR_DISPATCH"
+    dispatch_blockers = intelligence.get("dispatch_blockers")
+    if not isinstance(dispatch_blockers, list):
+        dispatch_blockers = []
 
     if request.method == "GET":
         return (
@@ -122,6 +128,8 @@ def assign(order_id: int):
                 api_error=None,
                 api_error_message=None,
                 form_values={},
+                dispatch_ready=dispatch_ready,
+                dispatch_blockers=dispatch_blockers,
                 **resource_view,
             ),
             200,
@@ -129,6 +137,24 @@ def assign(order_id: int):
 
     if not csrf_is_valid():
         return render_template("error.html", message="The form expired. Please try again."), 400
+
+    if not dispatch_ready:
+        return (
+            render_template(
+                "dispatch/assign.html",
+                order=order,
+                vehicles=vehicles,
+                drivers=drivers,
+                intelligence=intelligence,
+                api_error=None,
+                api_error_message=None,
+                form_values=request.form.to_dict(),
+                dispatch_ready=False,
+                dispatch_blockers=dispatch_blockers,
+                **resource_view,
+            ),
+            409,
+        )
 
     values = request.form.to_dict()
     try:
@@ -172,6 +198,8 @@ def assign(order_id: int):
                 ),
                 api_error_message="Select both a vehicle and a driver.",
                 form_values=values,
+                dispatch_ready=dispatch_ready,
+                dispatch_blockers=dispatch_blockers,
                 **resource_view,
             ),
             422,
@@ -190,6 +218,8 @@ def assign(order_id: int):
                 api_error=result,
                 api_error_message=_safe_error_message(result),
                 form_values=values,
+                dispatch_ready=dispatch_ready,
+                dispatch_blockers=dispatch_blockers,
                 **resource_view,
             ),
             _failure_status(result),

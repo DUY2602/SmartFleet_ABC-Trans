@@ -66,6 +66,8 @@
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
                 </div>
                 <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="pickup_location" name="pickup_location" type="text" required autocomplete="off" value="{{ form_values.get('pickup_location', '') }}" placeholder="e.g. 123 Nguyễn Huệ, Q.1" data-ac="pickup"{% if field_errors.get('pickup_location') %} aria-invalid="true" aria-describedby="pickup-location-errors"{% endif %}>
+                <input id="pickup_latitude" name="pickup_latitude" type="hidden" value="{{ form_values.get('pickup_latitude', '') }}">
+                <input id="pickup_longitude" name="pickup_longitude" type="hidden" value="{{ form_values.get('pickup_longitude', '') }}">
                 <div class="ac-dropdown" id="ac-pickup"></div>
               </div>
               {% if field_errors.get('pickup_location') %}<div id="pickup-location-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('pickup_location', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
@@ -82,10 +84,13 @@
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                 </div>
                 <input class="w-full rounded-lg border border-ink-200 bg-white py-3.5 pl-11 pr-4 text-ink-950 outline-none transition placeholder:text-ink-400 focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="dropoff_location" name="dropoff_location" type="text" required autocomplete="off" value="{{ form_values.get('dropoff_location', '') }}" placeholder="e.g. 456 Lê Lợi, Bình Thạnh" data-ac="dropoff"{% if field_errors.get('dropoff_location') %} aria-invalid="true" aria-describedby="dropoff-location-errors"{% endif %}>
+                <input id="dropoff_latitude" name="dropoff_latitude" type="hidden" value="{{ form_values.get('dropoff_latitude', '') }}">
+                <input id="dropoff_longitude" name="dropoff_longitude" type="hidden" value="{{ form_values.get('dropoff_longitude', '') }}">
                 <div class="ac-dropdown" id="ac-dropoff"></div>
               </div>
               {% if field_errors.get('dropoff_location') %}<div id="dropoff-location-errors" class="text-sm font-medium text-rose-700">{% for error in field_errors.get('dropoff_location', []) %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
             </div>
+            {% if field_errors.get('route_coordinates') %}<div class="rounded-lg bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700" role="alert">{{ field_errors.get('route_coordinates')|join(' ') }}</div>{% endif %}
           </div>
         </div>
 
@@ -221,5 +226,5 @@
 {% block scripts %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <script>window.GDK_KEY = "{{ gogoduk_api_key }}";</script>
-<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/order_form.js', v='20260803-route-v2') }}" defer></script>
 {% endblock %}

@@ -30,7 +30,9 @@ def _payment_req(order_id=1, method_id=1, amount=Decimal("100"), status=PaymentS
 
 class TestCreatePaymentMethod:
     def test_creates_method_for_valid_order(self, fake_supabase):
-        fake_supabase.add_order(order_id=1)
+        fake_supabase.add_order(
+            order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value
+        )
         request = _payment_method_req()
 
         method = PaymentService.create_payment_method(fake_supabase, request)
@@ -49,7 +51,9 @@ class TestCreatePaymentMethod:
             assert exc.error_code == "ORDER_NOT_FOUND"
 
     def test_raises_409_when_method_already_exists(self, fake_supabase):
-        fake_supabase.add_order(order_id=1)
+        fake_supabase.add_order(
+            order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value
+        )
         request = _payment_method_req()
         PaymentService.create_payment_method(fake_supabase, request)
 
@@ -59,6 +63,17 @@ class TestCreatePaymentMethod:
         except BusinessError as exc:
             assert exc.status_code == 409
             assert exc.error_code == "PAYMENT_METHOD_ALREADY_EXISTS"
+
+    def test_rejects_method_setup_before_assessment_approval(self, fake_supabase):
+        fake_supabase.add_order(order_id=2, status=OrderStatus.PENDING_APPROVAL.value)
+
+        with pytest.raises(BusinessError) as error:
+            PaymentService.create_payment_method(
+                fake_supabase, _payment_method_req(order_id=2)
+            )
+
+        assert error.value.status_code == 409
+        assert error.value.error_code == "ORDER_NOT_PAYABLE"
 
 
 class TestCreatePaymentGateway:

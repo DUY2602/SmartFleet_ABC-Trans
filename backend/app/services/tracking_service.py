@@ -12,6 +12,7 @@ from backend.app.schemas.tracking_schema import (
     TrackingPointCreateRequest,
 )
 from backend.app.services import order_service
+from backend.app.services.dispatch_service import DispatchService
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
@@ -201,6 +202,10 @@ class TrackingService:
                     "INVALID_MILESTONE_TRANSITION",
                 )
             raise BusinessError(500, "A database operation failed", "DATABASE_ERROR")
+        if milestone in {ShipmentMilestone.DELIVERED, ShipmentMilestone.DELIVERY_FAILED}:
+            assignment_id = shipment.get("assignment_id")
+            if isinstance(assignment_id, int):
+                DispatchService.reconcile_resource_statuses(client, assignment_id)
         return {
             "shipment_id": shipment_id,
             "current_milestone": milestone.value,

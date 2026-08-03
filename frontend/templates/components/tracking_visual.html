@@ -1,77 +1,115 @@
-{% macro tracking_visual(route, events, shipment, order_id) -%}
-<section class="sf-route-console" aria-labelledby="route-console-title">
-  <header class="sf-route-console-head">
+{% macro tracking_visual(route, events, shipment, order) -%}
+{% set snapshot = order.search_criteria_snapshot %}
+{% set has_planned_coordinates = snapshot.get('pickup_latitude') is not none and snapshot.get('pickup_longitude') is not none and snapshot.get('dropoff_latitude') is not none and snapshot.get('dropoff_longitude') is not none %}
+{% set route_coordinate_status = snapshot.get('_route_coordinate_status', 'stored' if has_planned_coordinates else 'not_configured') %}
+<section class="sf-tracking-map-panel" aria-labelledby="route-console-title">
+  <header class="sf-tracking-map-head">
     <div>
-      <span class="sf-section-kicker">Live GPS feed</span>
-      <h2 id="route-console-title">Shipment route</h2>
-      <p>Recorded positions are connected in time order. The map refreshes on request—no background tracking is implied.</p>
+      <h2 id="route-console-title">Route and live position</h2>
+      <p>The delivery addresses come from the customer request. Device GPS is optional telemetry and never replaces them.</p>
     </div>
-    <a class="sf-refresh-link" href="{{ url_for('tracking.view_tracking', order_id=order_id) }}" aria-label="Refresh shipment GPS data">
+    <a class="sf-map-refresh" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}" aria-label="Refresh shipment position data">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M6.1 9A7 7 0 0 1 18.7 7.2L20 11M4 13l1.3 3.8A7 7 0 0 0 17.9 15"/></svg>
-      Refresh route
+      Refresh
     </a>
   </header>
 
-  <div class="sf-route-map-shell" id="tracking-map-shell">
-    <div id="tracking-map" class="sf-route-map" role="img" aria-label="Map showing {{ route.points|length }} recorded GPS {{ 'point' if route.points|length == 1 else 'points' }}"></div>
+  <ol class="sf-planned-route" aria-label="Customer-entered delivery route">
+    <li>
+      <span class="sf-planned-route-marker is-pickup" aria-hidden="true"></span>
+      <div><small>Pickup address</small><strong>{{ snapshot.pickup_location }}</strong></div>
+    </li>
+    <li>
+      <span class="sf-planned-route-marker is-dropoff" aria-hidden="true"></span>
+      <div><small>Delivery address</small><strong>{{ snapshot.dropoff_location }}</strong></div>
+    </li>
+  </ol>
+
+  <div class="sf-route-map-shell is-milestone-{{ shipment.current_milestone|lower if shipment else 'pending' }}" id="tracking-map-shell">
+    <div id="tracking-map" class="sf-route-map" role="img" aria-label="{% if route.points %}Map showing {{ route.points|length }} recorded device {{ 'position' if route.points|length == 1 else 'positions' }}{% else %}Map overview for the customer-entered shipment route{% endif %}"></div>
+    {% if shipment %}
+      <div class="sf-route-phase-badge is-{{ shipment.current_milestone|lower }}" role="status">
+        <span>Route phase</span>
+        {% if shipment.current_milestone == 'PICKED_UP' %}
+          <strong>Pickup confirmed</strong><small>Waiting for trip departure</small>
+        {% elif shipment.current_milestone == 'IN_TRANSIT' %}
+          <strong>Trip underway</strong><small>Delivery address is now the active destination</small>
+        {% elif shipment.current_milestone == 'DELIVERED' %}
+          <strong>Arrival confirmed</strong><small>Shipment reached the delivery milestone</small>
+        {% else %}
+          <strong>Delivery issue</strong><small>Route closed for operational follow-up</small>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if has_planned_coordinates or route.points %}
+      <div class="sf-map-legend" aria-hidden="true">
+        {% if has_planned_coordinates %}<span><i class="is-pickup"></i> Pickup</span><span><i class="is-dropoff"></i> Delivery</span>{% endif %}
+        {% if route.points %}<span><i class="is-gps"></i> Latest GPS</span>{% endif %}
+      </div>
+    {% endif %}
+    {% if not has_planned_coordinates %}
+      <div class="sf-map-empty-note" role="status">
+        {% if route_coordinate_status == 'not_configured' %}
+          <strong>Address location service is not configured</strong>
+          <span>This legacy order has addresses but no saved coordinates. Add the GoGoDuk API key and restart the web app to locate its route.</span>
+        {% else %}
+          <strong>Could not locate this legacy route</strong>
+          <span>GoGoDuk could not resolve one of these saved addresses right now. The addresses remain authoritative; refresh to retry.</span>
+        {% endif %}
+      </div>
+    {% elif route_coordinate_status == 'resolved' %}
+      <div class="sf-coordinate-source-note" role="status">
+        <strong>Legacy route located from saved addresses</strong>
+        <span>Pickup and delivery pins were resolved securely through GoGoDuk. Device GPS remains separate live telemetry.</span>
+      </div>
+    {% endif %}
+
     <div class="sf-route-map-fallback" id="tracking-map-fallback">
       {% if route.points %}
-        <svg viewBox="0 0 100 100" role="img" aria-label="Fallback route plot through {{ route.points|length }} GPS points">
+        <svg viewBox="0 0 100 100" role="img" aria-label="Fallback plot through {{ route.points|length }} device positions">
           <path class="sf-route-grid" d="M8 25H92M8 50H92M8 75H92M25 8V92M50 8V92M75 8V92"/>
           {% if route.points|length > 1 %}<polyline class="sf-route-line" points="{{ route.polyline }}"/>{% endif %}
           {% for point in route.points %}
             <g class="sf-route-point {{ 'is-start' if loop.first else ('is-latest' if loop.last else '') }}">
-              <title>{{ 'START / LATEST' if loop.first and loop.last else ('START' if loop.first else ('LATEST' if loop.last else ('GPS point ' ~ point.sequence))) }}</title>
+              <title>{{ 'FIRST / LATEST' if loop.first and loop.last else ('FIRST POSITION' if loop.first else ('LATEST POSITION' if loop.last else ('Position ' ~ point.sequence))) }}</title>
               <circle cx="{{ point.x }}" cy="{{ point.y }}" r="{{ 3.2 if loop.first or loop.last else 2.2 }}"/>
             </g>
           {% endfor %}
         </svg>
-        <div class="sf-map-fallback-note">
-          <strong>Map tiles unavailable</strong>
-          <p>The recorded route is still shown as a coordinate plot.</p>
-        </div>
+        <div class="sf-map-fallback-note"><strong>Map tiles unavailable</strong><p>The stored telemetry remains visible in the fallback plot.</p></div>
       {% else %}
-        <div class="sf-route-empty">
-          <span class="sf-route-empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 48"><path d="M24 44s14-13.2 14-26A14 14 0 1 0 10 18c0 12.8 14 26 14 26Z"/><circle cx="24" cy="18" r="5"/></svg>
-          </span>
+        <div class="sf-route-address-state">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 13h16l5 7h7v14H10zM26 13v14h12M17 34a4 4 0 1 0 0 .1M33 34a4 4 0 1 0 0 .1"/></svg>
           <div>
-            <span class="sf-empty-eyebrow">Awaiting first position</span>
-            <strong>No GPS point has been recorded</strong>
-            <p>The assigned driver can use device location or enter coordinates manually after starting the tracking stream.</p>
+            <strong>Map tiles unavailable</strong>
+            <p>The customer-entered pickup and delivery addresses above remain available even though the basemap could not load.</p>
           </div>
         </div>
       {% endif %}
     </div>
 
-    <div class="sf-map-status-strip" aria-label="Route summary">
-      <div><span>Stream</span><strong>{{ shipment.current_milestone|status_label if shipment else 'Not started' }}</strong></div>
-      <div><span>Points</span><strong>{{ route.points|length }}</strong></div>
-      <div><span>Last update</span><strong>{% if route.last_updated %}<time datetime="{{ route.last_updated }}">{{ route.last_updated|format_datetime }}</time>{% else %}Waiting for GPS{% endif %}</strong></div>
+    <div class="sf-map-status-strip" aria-label="Position summary">
+      <div><span>Milestone</span><strong>{{ shipment.current_milestone|status_label if shipment else 'Not dispatched' }}</strong></div>
+      <div><span>Planned distance</span><strong id="planned-route-distance">{{ 'Calculating…' if has_planned_coordinates else 'Coordinates unavailable' }}</strong></div>
+      <div><span>Saved positions</span><strong>{{ route.points|length }}</strong></div>
+      <div><span>Last position</span><strong>{% if route.last_updated %}<time datetime="{{ route.last_updated }}">{{ route.last_updated|format_datetime }}</time>{% else %}Not shared{% endif %}</strong></div>
     </div>
   </div>
 
-  {% if route.points %}
-    <dl class="sf-route-coordinates">
-      <div><dt>Start position</dt><dd>{{ '%.6f'|format(route.points[0].latitude) }}, {{ '%.6f'|format(route.points[0].longitude) }}</dd></div>
-      <div><dt>Latest position</dt><dd>{{ '%.6f'|format(route.points[-1].latitude) }}, {{ '%.6f'|format(route.points[-1].longitude) }}</dd></div>
-    </dl>
-  {% endif %}
-  {% if route.invalid_count %}<div class="sf-coordinate-warning" role="status">{{ route.invalid_count }} invalid coordinate {{ 'record was' if route.invalid_count == 1 else 'records were' }} excluded. Valid positions remain available.</div>{% endif %}
-
+  {% if route.invalid_count %}<div class="sf-coordinate-warning" role="status">{{ route.invalid_count }} invalid or out-of-service-area coordinate {{ 'record was' if route.invalid_count == 1 else 'records were' }} excluded from the map. The audit data was not deleted.</div>{% endif %}
+  <script id="tracking-plan-data" type="application/json">{{ {'milestone': shipment.current_milestone if shipment else none, 'pickup': {'address': snapshot.pickup_location, 'latitude': snapshot.get('pickup_latitude'), 'longitude': snapshot.get('pickup_longitude')}, 'dropoff': {'address': snapshot.dropoff_location, 'latitude': snapshot.get('dropoff_latitude'), 'longitude': snapshot.get('dropoff_longitude')}}|tojson }}</script>
   <script id="tracking-route-data" type="application/json">{{ route.points|tojson }}</script>
 
-  <div class="sf-event-history">
-    <div>
-      <span class="sf-section-kicker">Operational milestones</span>
-      <h3>Shipment event history</h3>
-      <p>Events use timestamps stored on the shipment record.</p>
+  <div class="sf-delivery-events">
+    <div class="sf-delivery-events-head">
+      <h3>Delivery progress</h3>
+      <p>Business milestones are authoritative; GPS positions are supporting evidence only.</p>
     </div>
     <ol>
       {% for event in events %}
         <li class="is-{{ event.state }}">
           <span class="sf-event-marker" aria-hidden="true"></span>
-          <div><strong>{{ event.label|status_label }}</strong><small>{{ event.label }} · {{ event.state|capitalize }}</small></div>
+          <div><strong>{{ event.label|status_label }}</strong><small>{{ event.state|capitalize }}</small></div>
           {% if event.timestamp %}<time datetime="{{ event.timestamp }}">{{ event.timestamp|format_datetime }}</time>{% else %}<em>Not reached</em>{% endif %}
         </li>
       {% endfor %}

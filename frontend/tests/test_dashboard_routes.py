@@ -197,6 +197,38 @@ def test_customer_dashboard_shows_payment_tracking_and_completed_work(customer_c
     assert b"View completed order" in response.data
 
 
+def test_dashboard_uses_order_status_as_authority_over_stale_failed_payment(
+    flask_client, stub_api
+):
+    record = lifecycle(
+        order_data(6, "CONFIRMED_FOR_DISPATCH"),
+        payment={"payment_id": 6, "status": "FAILED"},
+    )
+    stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": [record]}))
+
+    response = flask_client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Assign resources" in response.data
+    assert b"Review payment" not in response.data
+
+
+def test_admin_dashboard_prioritises_active_resource_conflicts(flask_client, stub_api):
+    record = lifecycle(
+        order_data(7, "DISPATCHED"),
+        shipment={"shipment_id": 7, "current_milestone": "IN_TRANSIT"},
+    )
+    record["dispatch"]["resource_conflicts"] = ["Driver is also reserved by ORD-8"]
+    stub_api.queue("GET", "/api/v1/order-lifecycles", success({"lifecycles": [record]}))
+
+    response = flask_client.get("/dashboard/")
+
+    assert response.status_code == 200
+    assert b"Resource conflicts" in response.data
+    assert b"Review resource conflict" in response.data
+    assert b"Driver is also reserved by ORD-8" in response.data
+
+
 def test_driver_dashboard_deduplicates_active_assignments_and_orders_next_actions(
     flask_app, stub_api
 ):

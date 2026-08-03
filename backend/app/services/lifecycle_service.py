@@ -72,9 +72,10 @@ def list_order_lifecycles(
         "payment_id",
     )
 
+    all_assignment_rows = _rows(client, "dispatch_assignments")
+    all_shipment_rows = _rows(client, "shipments")
     assignments = _by(
-        [row for row in _rows(client, "dispatch_assignments") if row.get("order_id") in order_ids],
-        "order_id",
+        [row for row in all_assignment_rows if row.get("order_id") in order_ids], "order_id"
     )
     vehicle_ids = {row.get("vehicle_id") for row in assignments.values()}
     driver_ids = {row.get("driver_id") for row in assignments.values()}
@@ -87,9 +88,24 @@ def list_order_lifecycles(
         "driver_id",
     )
     shipments = _by(
-        [row for row in _rows(client, "shipments") if row.get("order_id") in order_ids],
-        "order_id",
+        [row for row in all_shipment_rows if row.get("order_id") in order_ids], "order_id"
     )
+    shipments_by_assignment = _by(all_shipment_rows, "assignment_id")
+    active_by_vehicle: dict[int, list[dict[str, Any]]] = {}
+    active_by_driver: dict[int, list[dict[str, Any]]] = {}
+    for assignment_row in all_assignment_rows:
+        active_shipment = shipments_by_assignment.get(assignment_row.get("assignment_id"))
+        if not active_shipment or active_shipment.get("current_milestone") not in {
+            "PICKED_UP",
+            "IN_TRANSIT",
+        }:
+            continue
+        vehicle_id = assignment_row.get("vehicle_id")
+        assigned_driver_id = assignment_row.get("driver_id")
+        if isinstance(vehicle_id, int):
+            active_by_vehicle.setdefault(vehicle_id, []).append(assignment_row)
+        if isinstance(assigned_driver_id, int):
+            active_by_driver.setdefault(assigned_driver_id, []).append(assignment_row)
     shipment_ids = {row.get("shipment_id") for row in shipments.values()}
     trackings = _by(
         [row for row in _rows(client, "trackings") if row.get("shipment_id") in shipment_ids],
@@ -130,6 +146,26 @@ def list_order_lifecycles(
                 "points": points_by_tracking.get(tracking["tracking_id"], []),
             }
         driver = drivers.get(assignment.get("driver_id")) if assignment else None
+        resource_conflicts = []
+        if assignment:
+            vehicle_orders = active_by_vehicle.get(assignment.get("vehicle_id"), [])
+            driver_orders = active_by_driver.get(assignment.get("driver_id"), [])
+            other_vehicle_orders = sorted(
+                row["order_id"] for row in vehicle_orders if row.get("order_id") != order_id
+            )
+            other_driver_orders = sorted(
+                row["order_id"] for row in driver_orders if row.get("order_id") != order_id
+            )
+            if other_vehicle_orders:
+                resource_conflicts.append(
+                    "Vehicle is also reserved by "
+                    + ", ".join(f"ORD-{value}" for value in other_vehicle_orders)
+                )
+            if other_driver_orders:
+                resource_conflicts.append(
+                    "Driver is also reserved by "
+                    + ", ".join(f"ORD-{value}" for value in other_driver_orders)
+                )
         if driver:
             order["assigned_driver_name"] = driver.get("full_name")
         lifecycles.append(
@@ -146,6 +182,7 @@ def list_order_lifecycles(
                     "vehicle": vehicles.get(assignment.get("vehicle_id")) if assignment else None,
                     "driver": driver,
                     "shipment": shipment,
+                    "resource_conflicts": resource_conflicts,
                 },
                 "tracking": {
                     "shipment": shipment,

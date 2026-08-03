@@ -159,6 +159,14 @@ def create_order(client: SupabaseClientProtocol, request: OrderCreateRequest) ->
     snapshot = request.search_criteria.model_dump(mode="json")
     if snapshot.get("corrected_from_order_id") is None:
         snapshot.pop("corrected_from_order_id", None)
+    for coordinate_field in (
+        "pickup_latitude",
+        "pickup_longitude",
+        "dropoff_latitude",
+        "dropoff_longitude",
+    ):
+        if snapshot.get(coordinate_field) is None:
+            snapshot.pop(coordinate_field, None)
     payload = {
         "customer_id": request.customer_id,
         "origin_branch_id": request.origin_branch_id,

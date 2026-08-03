@@ -1,120 +1,138 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
-{% block title %}Orders &mdash; Admin{% endblock %}
+{% block title %}Order register &mdash; Admin{% endblock %}
+
+{# Config order is storage order; the rail reads in lifecycle order so both A1
+   states sit together. Statuses absent from config are skipped. #}
+{% set stage_filters = [
+  ('PENDING_APPROVAL', 'A1'), ('PENDING_CLARIFICATION', 'A1'),
+  ('APPROVED_PENDING_PAYMENT', 'A2'), ('CONFIRMED_FOR_DISPATCH', 'A3'),
+  ('DISPATCHED', 'A4'), ('COMPLETED', ''), ('REJECTED', '')
+] %}
+{% set actionable = ['PENDING_APPROVAL', 'PENDING_CLARIFICATION', 'CONFIRMED_FOR_DISPATCH'] %}
 
 {% block content %}
-  <div class="sf-task-page">
-    <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div>
-        <h1 class="mt-2 sf-display-title text-ink-950">All orders</h1>
-        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Review, assess, dispatch, and track every order in the system.</p>
-      </div>
-      <a class="inline-flex rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('orders.new_order') }}">New order</a>
+<main class="sf-task-page sf-register">
+  <header class="sf-register-head">
+    <div>
+      <h1>Order register</h1>
+      <p>Every order in the system, filtered to the stage you are working on.</p>
     </div>
+    <a class="sf-primary-action" href="{{ url_for('orders.new_order') }}">New order</a>
+  </header>
 
-    <form method="get" class="mt-8 grid gap-4 rounded-xl border border-white/70 bg-white p-5 shadow-soft md:grid-cols-[1fr_1fr_auto_auto]" aria-label="Order filters">
-      <div class="grid gap-2">
-        <label class="text-sm font-semibold text-ink-800" for="filter_customer_id">Customer</label>
-        <select class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="filter_customer_id" name="customer_id">
-          <option value="">All customers</option>
-          {% for customer in customers %}
-            <option value="{{ customer.customer_id }}" {% if selected_customer_id == customer.customer_id|string %}selected{% endif %}>
-              #{{ customer.customer_id }} - {{ customer.name }}
-            </option>
+  <nav class="sf-filter-rail" aria-label="Filter by status">
+    <a class="sf-filter-chip{% if not selected_status %} is-active{% endif %}"
+       href="{{ url_for('orders.recent_orders', customer_id=selected_customer_id or none) }}">All orders</a>
+    {% for status, code in stage_filters if status in statuses %}
+      <a class="sf-filter-chip{% if selected_status == status %} is-active{% endif %}"
+         href="{{ url_for('orders.recent_orders', status=status, customer_id=selected_customer_id or none) }}">
+        {% if code %}<b>{{ code }}</b>{% endif %}
+        {{ status|status_label }}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <form class="sf-register-tools" method="get" aria-label="Refine orders">
+    {% if selected_status %}<input type="hidden" name="status" value="{{ selected_status }}">{% endif %}
+    <div class="sf-tool-field">
+      <label for="register_search">Search loaded orders</label>
+      <input type="search" id="register_search" autocomplete="off"
+             placeholder="Order ID, route, customer or driver">
+    </div>
+    <div class="sf-tool-field">
+      <label for="filter_customer_id">Customer</label>
+      <select id="filter_customer_id" name="customer_id">
+        <option value="">All customers</option>
+        {% for customer in customers %}
+          <option value="{{ customer.customer_id }}" {% if selected_customer_id == customer.customer_id|string %}selected{% endif %}>#{{ customer.customer_id }} — {{ customer.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="sf-tool-submit" type="submit">Apply</button>
+    {% if selected_status or selected_customer_id %}
+      <a class="sf-tool-clear" href="{{ url_for('orders.recent_orders') }}">Clear filters</a>
+    {% endif %}
+  </form>
+
+  {% if filter_error %}
+    <div class="sf-register-alert is-warning" role="alert">{{ filter_error }}</div>
+  {% endif %}
+  {% if api_error %}
+    <div class="sf-register-alert is-error" role="alert">
+      <strong>Orders unavailable</strong>
+      <p>{{ api_error_message }}</p>
+    </div>
+  {% endif %}
+
+  {% if orders %}
+    <p class="sf-register-count" role="status">
+      <span id="register-visible-count">{{ orders|length }}</span> of {{ orders|length }} orders shown
+    </p>
+    <div class="sf-register-table-wrap">
+      <table class="sf-register-table" id="register-table">
+        <thead>
+          <tr>
+            <th scope="col">Order</th>
+            <th scope="col">Route</th>
+            <th scope="col">Customer &amp; assignment</th>
+            <th scope="col">Status</th>
+            <th scope="col"><span class="sr-only">Action</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr{% if order.status in actionable %} class="needs-action"{% endif %}>
+              <td>
+                <code>ORD-{{ order.order_id }}</code>
+                <small><time datetime="{{ order.created_at }}">{{ order.created_at|format_datetime }}</time></small>
+              </td>
+              <td>
+                <strong>{{ order.search_criteria_snapshot.pickup_location }} &rarr; {{ order.search_criteria_snapshot.dropoff_location }}</strong>
+                <small>{{ order.search_criteria_snapshot.service_type or 'Service needs clarification' }}</small>
+              </td>
+              <td>
+                <strong>{{ (customer_names or {}).get(order.customer_id) or ('Customer #' ~ order.customer_id) }}</strong>
+                <small>{{ (branch_names or {}).get(order.origin_branch_id) or ('Branch #' ~ order.origin_branch_id) }}</small>
+                <small>{% if order.assigned_driver_name %}Driver: {{ order.assigned_driver_name }}{% else %}No driver assigned{% endif %}</small>
+              </td>
+              <td>{{ status_badge(order.status) }}</td>
+              <td class="sf-register-action">
+                {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
+                  <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="sf-row-action is-primary" type="submit">Assess</button>
+                  </form>
+                {% elif order.status == 'CONFIRMED_FOR_DISPATCH' %}
+                  <a class="sf-row-action is-primary" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign</a>
+                {% elif order.status in ['DISPATCHED', 'COMPLETED'] %}
+                  <a class="sf-row-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
+                {% else %}
+                  <a class="sf-row-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View</a>
+                {% endif %}
+              </td>
+            </tr>
           {% endfor %}
-        </select>
-      </div>
-      <div class="grid gap-2">
-        <label class="text-sm font-semibold text-ink-800" for="filter_status">Status</label>
-        <select class="w-full rounded-lg border border-ink-200 bg-white px-4 py-3 text-ink-950 outline-none transition focus:border-brand-700 focus:ring-4 focus:ring-brand-200" id="filter_status" name="status">
-          <option value="">All statuses</option>
-          {% for status in statuses %}
-            <option value="{{ status }}" {% if selected_status == status %}selected{% endif %}>{{ status|status_label }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <button class="inline-flex items-center justify-center rounded-lg border border-brand-200 bg-white px-5 py-3 text-sm font-semibold text-brand-800 transition hover:border-brand-700 hover:bg-brand-100" type="submit">Apply filters</button>
-      <a class="inline-flex items-center justify-center rounded-lg px-4 py-3 text-sm font-semibold text-brand-800 transition hover:bg-brand-100" href="{{ url_for('orders.recent_orders') }}">Clear</a>
-    </form>
-
-    {% if filter_error %}
-      <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900" role="alert">{{ filter_error }}</div>
-    {% endif %}
-    {% if api_error %}
-      <div class="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
-        <strong class="block">Orders unavailable</strong>
-        <p class="mt-1">{{ api_error_message }}</p>
-      </div>
-    {% endif %}
-
-    {% if orders %}
-      <div class="mt-6 overflow-hidden rounded-xl border border-white/70 bg-white shadow-soft">
-        <div class="overflow-x-auto">
-          <table class="min-w-full text-left text-sm">
-            <thead class="bg-brand-950 text-white">
-              <tr>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Order</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Route</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Customer / branch</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Driver</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Service</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Status</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Created</th>
-                <th class="px-4 py-4 text-xs font-semibold uppercase tracking-[0.18em]">Action</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-ink-200">
-              {% for order in orders %}
-                <tr class="bg-white transition hover:bg-brand-100/50">
-                  <td class="px-4 py-4 font-semibold text-ink-950">#{{ order.order_id }}</td>
-                  <td class="px-4 py-4">
-                    <span class="block font-medium text-ink-950">{{ order.search_criteria_snapshot.pickup_location }}</span>
-                    <small class="block text-ink-500">to {{ order.search_criteria_snapshot.dropoff_location }}</small>
-                  </td>
-                  <td class="px-4 py-4">
-                    <span class="block font-medium text-ink-950">{{ (customer_names or {}).get(order.customer_id) or ('Customer #' ~ order.customer_id) }}</span>
-                    <small class="block text-ink-500">{{ (branch_names or {}).get(order.origin_branch_id) or ('Branch #' ~ order.origin_branch_id) }}</small>
-                  </td>
-                  <td class="px-4 py-4 text-ink-700">
-                    {% if order.assigned_driver_name %}
-                      <span class="font-medium text-ink-950">{{ order.assigned_driver_name }}</span>
-                    {% else %}
-                      <span class="text-ink-400">&mdash;</span>
-                    {% endif %}
-                  </td>
-                  <td class="px-4 py-4 text-ink-700">{{ order.search_criteria_snapshot.service_type or 'Needs clarification' }}</td>
-                  <td class="px-4 py-4">{{ status_badge(order.status) }}</td>
-                  <td class="px-4 py-4"><time datetime="{{ order.created_at }}">{{ order.created_at|format_datetime }}</time></td>
-                  <td class="px-4 py-4">
-                    <div class="flex flex-wrap gap-2">
-                      {% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION'] %}
-                        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="inline-form js-protected-form">
-                          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                          <button class="text-xs font-semibold text-brand-800 hover:underline" type="submit">Assess</button>
-                        </form>
-                      {% elif order.status == 'CONFIRMED_FOR_DISPATCH' %}
-                        <a class="text-xs font-semibold text-brand-800 hover:underline" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Dispatch</a>
-                      {% elif order.status in ['DISPATCHED', 'COMPLETED'] %}
-                        <a class="text-xs font-semibold text-brand-800 hover:underline" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Track</a>
-                      {% else %}
-                        <a class="text-xs font-semibold text-brand-800 hover:underline" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">View</a>
-                      {% endif %}
-                    </div>
-                  </td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    {% elif not api_error %}
-      <section class="mt-6 rounded-xl border border-white/70 bg-white p-10 text-center shadow-soft">
-        <h2 class="font-display text-2xl font-bold text-ink-950">No orders found</h2>
-        <p class="mt-2 text-sm leading-7 text-ink-600">Create an order or adjust the filters.</p>
-        <a class="mt-6 inline-flex rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" href="{{ url_for('orders.new_order') }}">Create order</a>
-      </section>
-    {% endif %}
-  </div>
+        </tbody>
+      </table>
+      <p class="sf-register-no-match" id="register-no-match" hidden>No loaded order matches that search.</p>
+    </div>
+  {% elif not api_error %}
+    <section class="sf-register-empty">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 9h20v16H6zM10 5h12v4M10 15h12M10 20h8"/></svg>
+      <h2>No orders found</h2>
+      <p>{% if selected_status or selected_customer_id %}No order matches the current filters.{% else %}Create an order to populate the register.{% endif %}</p>
+      {% if selected_status or selected_customer_id %}
+        <a class="sf-primary-action" href="{{ url_for('orders.recent_orders') }}">Clear filters</a>
+      {% else %}
+        <a class="sf-primary-action" href="{{ url_for('orders.new_order') }}">Create order</a>
+      {% endif %}
+    </section>
+  {% endif %}
+</main>
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/order_form.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/register_filter.js') }}" defer></script>
+{% endblock %}

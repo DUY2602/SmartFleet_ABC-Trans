@@ -159,10 +159,11 @@ OpenAPI at `/docs` is the source of truth for exact request and response schemas
 - Reporting is an optional fifth area and is not implemented.
 - Orders cannot be edited or cancelled after creation. A clarification outcome requires a
   corrected new request.
-- Tracking uses the browser Geolocation API for an explicit driver-requested GPS fix and renders
-  recorded points on an OpenStreetMap/Leaflet route. A local schematic fallback remains available
-  when map tiles cannot load. Updates are refresh-based; no WebSocket or background tracking is
-  claimed.
+- Tracking keeps the customer-entered pickup and delivery addresses as the authoritative route.
+  The browser Geolocation API supplies only an explicit, optional driver-requested GPS fix, rendered
+  on a Leaflet map with a local route fallback when tiles cannot load. POD uses a protected image
+  upload instead of an operator-entered URL. Updates are refresh-based; no WebSocket or background
+  tracking is implied. See `docs/tracking-pod-business-case.md` for the workflow rules.
 - Authentication is suitable for an assignment demonstration, not production deployment. RLS,
   managed identity, password reset, rate limiting, and least-privilege authorization remain
   production hardening work.

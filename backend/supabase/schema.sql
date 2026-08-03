@@ -390,6 +390,26 @@ BEGIN
         RETURN jsonb_build_object('created', false, 'reason', 'DRIVER_NOT_AVAILABLE');
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM public.dispatch_assignments da
+        JOIN public.shipments s ON s.assignment_id = da.assignment_id
+        WHERE da.vehicle_id = p_vehicle_id
+          AND s.current_milestone IN ('PICKED_UP', 'IN_TRANSIT')
+    ) THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'VEHICLE_ACTIVE_ASSIGNMENT');
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.dispatch_assignments da
+        JOIN public.shipments s ON s.assignment_id = da.assignment_id
+        WHERE da.driver_id = p_driver_id
+          AND s.current_milestone IN ('PICKED_UP', 'IN_TRANSIT')
+    ) THEN
+        RETURN jsonb_build_object('created', false, 'reason', 'DRIVER_ACTIVE_ASSIGNMENT');
+    END IF;
+
     IF v_vehicle.branch_id <> v_order.origin_branch_id THEN
         RETURN jsonb_build_object('created', false, 'reason', 'VEHICLE_BRANCH_MISMATCH');
     END IF;
@@ -481,11 +501,25 @@ BEGIN
         WHERE assignment_id = v_shipment.assignment_id;
 
         UPDATE public.vehicles
-        SET status = 'AVAILABLE'
+        SET status = CASE WHEN EXISTS (
+            SELECT 1
+            FROM public.dispatch_assignments da
+            JOIN public.shipments s ON s.assignment_id = da.assignment_id
+            WHERE da.vehicle_id = v_assignment.vehicle_id
+              AND s.shipment_id <> p_shipment_id
+              AND s.current_milestone IN ('PICKED_UP', 'IN_TRANSIT')
+        ) THEN 'IN_USE' ELSE 'AVAILABLE' END
         WHERE vehicle_id = v_assignment.vehicle_id;
 
         UPDATE public.drivers
-        SET status = 'AVAILABLE'
+        SET status = CASE WHEN EXISTS (
+            SELECT 1
+            FROM public.dispatch_assignments da
+            JOIN public.shipments s ON s.assignment_id = da.assignment_id
+            WHERE da.driver_id = v_assignment.driver_id
+              AND s.shipment_id <> p_shipment_id
+              AND s.current_milestone IN ('PICKED_UP', 'IN_TRANSIT')
+        ) THEN 'ASSIGNED' ELSE 'AVAILABLE' END
         WHERE driver_id = v_assignment.driver_id;
     END IF;
 

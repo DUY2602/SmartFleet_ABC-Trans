@@ -1,4 +1,8 @@
+import shutil
+from io import BytesIO
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -40,6 +44,7 @@ class FastApiAdapter:
 @pytest.fixture
 def integrated_ui():
     database = FakeSupabase.seeded()
+    upload_dir = Path(__file__).parents[2] / "instance" / "test-pod-uploads" / uuid4().hex
     fastapi_app.dependency_overrides[get_supabase_client] = lambda: database
     with TestClient(fastapi_app) as api_client:
         adapter = FastApiAdapter(api_client)
@@ -50,10 +55,12 @@ def integrated_ui():
                 "SECRET_KEY": "ui-integration-key",
                 "CSRF_ENABLED": False,
                 "API_CLIENT": adapter,
+                "POD_UPLOAD_DIR": str(upload_dir),
             }
         )
         yield flask_app.test_client(), database, adapter
     fastapi_app.dependency_overrides.pop(get_supabase_client, None)
+    shutil.rmtree(upload_dir, ignore_errors=True)
 
 
 def login_as(client, *, user_id, name, role, driver_id=None):
@@ -161,8 +168,12 @@ def test_ui_cod_dispatch_tracking_pod_and_completion_flow(integrated_ui):
         f"/tracking/{order_id}/pod",
         data={
             "recipient_signature": "Nguyen Van A",
-            "photo_evidence_url": "https://example.com/pod.jpg",
+            "photo_evidence": (
+                BytesIO(b"\x89PNG\r\n\x1a\nproof-of-delivery"),
+                "handover.png",
+            ),
         },
+        content_type="multipart/form-data",
     )
     assert pod.status_code == 302
     assert database.find("proof_of_deliveries", "shipment_id", shipment_id) is not None

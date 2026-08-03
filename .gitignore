@@ -19,6 +19,7 @@ htmlcov/
 node_modules/
 .tmp/
 .impeccable/hook.cache.json
+instance/
 
 # Tailwind CSS build
 frontend/static/css/tailwind.css

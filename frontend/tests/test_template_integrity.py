@@ -33,3 +33,29 @@ def test_removed_standalone_pages_are_not_render_targets():
 
     present = {path.relative_to(template_root).as_posix() for path in template_root.rglob("*.html")}
     assert removed.isdisjoint(present)
+
+
+def test_admin_order_detail_loads_its_scoped_stylesheet():
+    frontend_root = Path(__file__).parents[1]
+    template = (frontend_root / "templates/admin/orders/detail.html").read_text(encoding="utf-8")
+    stylesheet = frontend_root / "static/css/order-detail.css"
+
+    assert "css/order-detail.css" in template
+    assert stylesheet.is_file()
+    assert ".sf-order-detail-page" in stylesheet.read_text(encoding="utf-8")
+
+
+def test_tracking_pages_load_their_scoped_stylesheet():
+    frontend_root = Path(__file__).parents[1]
+    tracking_template = (frontend_root / "templates/tracking/tracking.html").read_text(
+        encoding="utf-8"
+    )
+    pod_template = (frontend_root / "templates/tracking/pod.html").read_text(encoding="utf-8")
+    stylesheet = frontend_root / "static/css/tracking.css"
+
+    assert "css/tracking.css" in tracking_template
+    assert "css/tracking.css" in pod_template
+    assert stylesheet.is_file()
+    css = stylesheet.read_text(encoding="utf-8")
+    assert ".sf-tracking-page" in css
+    assert ".sf-pod-page" in css

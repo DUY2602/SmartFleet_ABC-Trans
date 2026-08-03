@@ -52,18 +52,25 @@ def driver_data():
     }
 
 
-def queue_assign_context(stub_api, vehicles=None, drivers=None):
+def queue_assign_context(
+    stub_api, vehicles=None, drivers=None, *, order_status="CONFIRMED_FOR_DISPATCH",
+    dispatch_ready=None, dispatch_blockers=None
+):
+    if dispatch_ready is None:
+        dispatch_ready = order_status == "CONFIRMED_FOR_DISPATCH"
     stub_api.queue(
         "GET",
         "/api/v1/dispatches/resource-intelligence",
         success(
             {
-                "order": order_data(),
+                "order": order_data(order_status),
                 "order_id": 9,
                 "origin_branch_id": 1,
                 "origin_branch_name": "Central",
                 "cargo_weight_kg": 100,
                 "cargo_volume_m3": 4,
+                "dispatch_ready": dispatch_ready,
+                "dispatch_blockers": dispatch_blockers or [],
                 "vehicles": [vehicle_data()] if vehicles is None else vehicles,
                 "drivers": [driver_data()] if drivers is None else drivers,
             }
@@ -245,6 +252,33 @@ def test_assign_post_success_redirects_to_confirmation(flask_client, stub_api):
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/dispatch/9/confirmation")
     assert stub_api.calls[-1]["json"] == {"order_id": 9, "vehicle_id": 3, "driver_id": 4}
+
+
+def test_assign_page_blocks_pending_payment_in_get_and_post(flask_client, stub_api):
+    blocker = "Payment and order confirmation must complete before resources can be assigned"
+    queue_assign_context(
+        stub_api,
+        order_status="APPROVED_PENDING_PAYMENT",
+        dispatch_ready=False,
+        dispatch_blockers=[blocker],
+    )
+    page = flask_client.get("/dispatch/9/assign")
+    queue_assign_context(
+        stub_api,
+        order_status="APPROVED_PENDING_PAYMENT",
+        dispatch_ready=False,
+        dispatch_blockers=[blocker],
+    )
+    submitted = flask_client.post(
+        "/dispatch/9/assign", data={"vehicle_id": "3", "driver_id": "4"}
+    )
+
+    assert page.status_code == 200
+    assert submitted.status_code == 409
+    assert b"Dispatch readiness" in page.data
+    assert blocker.encode() in page.data
+    assert b"Create dispatch assignment" not in page.data
+    assert not any(call["method"] == "POST" for call in stub_api.calls)
 
 
 def test_confirmation_success_and_missing_dispatch(flask_client, stub_api):

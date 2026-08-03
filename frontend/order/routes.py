@@ -3,12 +3,14 @@ from typing import Any
 from flask import (
     Blueprint,
     current_app,
+    g,
     redirect,
     render_template,
     request,
     url_for,
 )
 
+from frontend import directory
 from frontend.api_client import ApiClient, ApiResult
 from frontend.lifecycle import build_lifecycle_timeline, build_payment_attempts
 from frontend.security import csrf_is_valid, get_current_user, is_admin, is_authenticated
@@ -30,14 +32,39 @@ def _api() -> ApiClient:
     return current_app.extensions["api_client"]
 
 
+def _cached_directory(key: str, loader: Any) -> Any:
+    """Directory lookup with a short cross-request cache.
+
+    Disabled under TESTING so stubbed API queues stay deterministic; the cache
+    itself is covered directly in test_directory_cache.py.
+    """
+    if current_app.config.get("TESTING"):
+        return loader()
+    return directory.cached(key, loader)
+
+
 def _customer_choices() -> list[dict[str, Any]]:
-    result = _api().get("/api/v1/customers")
-    if not result.success or not isinstance(result.data, dict):
-        return []
-    customers = result.data.get("customers", [])
-    if not isinstance(customers, list):
-        return []
-    return sorted(customers, key=lambda c: c.get("customer_id", 0))
+    """Directory lookup, memoised for the current request.
+
+    The order list needs this twice (name column and the admin filter select);
+    without the cache each render costs an extra backend round-trip.
+    """
+    cached = g.get("_sf_customer_choices")
+    if cached is not None:
+        return cached
+
+    def load() -> list[dict[str, Any]]:
+        result = _api().get("/api/v1/customers")
+        if not result.success or not isinstance(result.data, dict):
+            return []
+        candidates = result.data.get("customers", [])
+        if not isinstance(candidates, list):
+            return []
+        return sorted(candidates, key=lambda c: c.get("customer_id", 0))
+
+    customers = _cached_directory("customers", load)
+    g._sf_customer_choices = customers
+    return customers
 
 
 def _directory() -> tuple[dict[int, str], dict[int, str]]:
@@ -143,6 +170,16 @@ def _role_templates() -> dict[str, str]:
 
 
 def _branches() -> tuple[list[dict[str, Any]], ApiResult | None]:
+    cached = g.get("_sf_branches")
+    if cached is not None:
+        return cached
+
+    value = _cached_directory("branches", _branches_uncached)
+    g._sf_branches = value
+    return value
+
+
+def _branches_uncached() -> tuple[list[dict[str, Any]], ApiResult | None]:
     result = _api().get("/api/v1/branches")
     if not result.success:
         return [], result
@@ -271,6 +308,29 @@ def new_order():
         except ValueError:
             local_errors[field] = ["Enter a valid number."]
 
+    route_coordinates: dict[str, float] = {}
+    coordinate_fields = (
+        "pickup_latitude",
+        "pickup_longitude",
+        "dropoff_latitude",
+        "dropoff_longitude",
+    )
+    supplied_coordinate_fields = [
+        field for field in coordinate_fields if values.get(field, "").strip()
+    ]
+    if supplied_coordinate_fields:
+        if len(supplied_coordinate_fields) != len(coordinate_fields):
+            local_errors["route_coordinates"] = [
+                "Select both addresses again so the complete route can be located."
+            ]
+        else:
+            try:
+                route_coordinates = {field: float(values[field]) for field in coordinate_fields}
+            except ValueError:
+                local_errors["route_coordinates"] = [
+                    "The route coordinates are invalid. Select both addresses again."
+                ]
+
     if local_errors:
         return _render_order_form(
             form_values=values,
@@ -298,6 +358,7 @@ def new_order():
         "search_criteria": {
             "pickup_location": values.get("pickup_location", ""),
             "dropoff_location": values.get("dropoff_location", ""),
+            **route_coordinates,
             "weight_kg": numeric_values["weight_kg"],
             "volume_m3": numeric_values["volume_m3"],
             "service_type": service_type,

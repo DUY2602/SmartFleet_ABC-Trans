@@ -14,6 +14,7 @@ from backend.app.services.order_service import get_order as get_order_from_servi
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
+_ACTIVE_MILESTONES = {"PICKED_UP", "IN_TRANSIT"}
 
 
 class SupabaseClientProtocol(Protocol):
@@ -78,6 +79,61 @@ def _select_one(
     return rows[0] if rows else None
 
 
+def _active_resource_orders(
+    client: SupabaseClientProtocol,
+) -> tuple[dict[int, list[dict[str, Any]]], dict[int, list[dict[str, Any]]]]:
+    assignment_response = _database_operation(
+        "reading dispatch assignments for active resource guards",
+        lambda: client.table("dispatch_assignments").select("*").execute(),
+    )
+    shipment_response = _database_operation(
+        "reading shipments for active resource guards",
+        lambda: client.table("shipments").select("*").execute(),
+    )
+    assignments = _database_operation(
+        "decoding dispatch assignments for active resource guards",
+        lambda: _rows(assignment_response),
+    )
+    shipments = _database_operation(
+        "decoding shipments for active resource guards",
+        lambda: _rows(shipment_response),
+    )
+    active_assignment_ids = {
+        shipment.get("assignment_id")
+        for shipment in shipments
+        if shipment.get("current_milestone") in _ACTIVE_MILESTONES
+    }
+    active_shipments = {
+        shipment.get("assignment_id"): shipment
+        for shipment in shipments
+        if shipment.get("assignment_id") in active_assignment_ids
+    }
+    vehicles: dict[int, list[dict[str, Any]]] = {}
+    drivers: dict[int, list[dict[str, Any]]] = {}
+    for assignment in assignments:
+        if assignment.get("assignment_id") not in active_assignment_ids:
+            continue
+        context = {
+            "assignment_id": assignment.get("assignment_id"),
+            "order_id": assignment.get("order_id"),
+            "milestone": (active_shipments.get(assignment.get("assignment_id")) or {}).get(
+                "current_milestone"
+            ),
+        }
+        vehicle_id = assignment.get("vehicle_id")
+        driver_id = assignment.get("driver_id")
+        if isinstance(vehicle_id, int):
+            vehicles.setdefault(vehicle_id, []).append(context)
+        if isinstance(driver_id, int):
+            drivers.setdefault(driver_id, []).append(context)
+    return vehicles, drivers
+
+
+def _active_assignment_reason(assignments: list[dict[str, Any]]) -> str:
+    orders = ", ".join(f"ORD-{item['order_id']}" for item in assignments)
+    return f"Already reserved by active {orders}"
+
+
 class DispatchService:
     @staticmethod
     def get_vehicle(client: SupabaseClientProtocol, vehicle_id: int) -> Vehicle:
@@ -126,6 +182,8 @@ class DispatchService:
     @staticmethod
     def get_resource_intelligence(client: SupabaseClientProtocol, order_id: int) -> dict[str, Any]:
         order = get_order_from_service(client, order_id)
+        active_vehicles, active_drivers = _active_resource_orders(client)
+        existing_assignment = _select_one(client, "dispatch_assignments", "order_id", order_id)
         snapshot = order.search_criteria_snapshot
         try:
             cargo_volume = Decimal(str(snapshot.get("volume_m3")))
@@ -167,6 +225,9 @@ class DispatchService:
         for row in vehicle_rows:
             vehicle = _validated(Vehicle, row, "validating intelligence vehicle")
             reasons: list[str] = []
+            active_orders = active_vehicles.get(vehicle.vehicle_id, [])
+            if active_orders:
+                reasons.append(_active_assignment_reason(active_orders))
             if vehicle.status != VehicleStatus.AVAILABLE:
                 reasons.append(f"Status is {vehicle.status.value.replace('_', ' ').title()}")
             if vehicle.branch_id != order.origin_branch_id:
@@ -181,6 +242,7 @@ class DispatchService:
                     ),
                     "eligible": not reasons,
                     "reasons": reasons,
+                    "active_orders": active_orders,
                     "remaining_capacity_volume": max(
                         vehicle.capacity_volume - cargo_volume,
                         Decimal("0"),
@@ -192,6 +254,9 @@ class DispatchService:
         for row in driver_rows:
             driver = _validated(Driver, row, "validating intelligence driver")
             reasons = []
+            active_orders = active_drivers.get(driver.driver_id, [])
+            if active_orders:
+                reasons.append(_active_assignment_reason(active_orders))
             if driver.status != DriverStatus.AVAILABLE:
                 reasons.append(f"Status is {driver.status.value.replace('_', ' ').title()}")
             if driver.branch_id != order.origin_branch_id:
@@ -202,8 +267,17 @@ class DispatchService:
                     "branch_name": branch_names.get(driver.branch_id, f"Branch {driver.branch_id}"),
                     "eligible": not reasons,
                     "reasons": reasons,
+                    "active_orders": active_orders,
                 }
             )
+
+        dispatch_blockers = []
+        if order.status != OrderStatus.CONFIRMED_FOR_DISPATCH:
+            dispatch_blockers.append(
+                "Payment and order confirmation must complete before resources can be assigned"
+            )
+        if existing_assignment is not None:
+            dispatch_blockers.append("This order already has a dispatch assignment")
 
         return {
             "order": order.model_dump(mode="json"),
@@ -214,6 +288,8 @@ class DispatchService:
             ),
             "cargo_weight_kg": cargo_weight,
             "cargo_volume_m3": cargo_volume,
+            "dispatch_ready": not dispatch_blockers,
+            "dispatch_blockers": dispatch_blockers,
             "vehicles": vehicles,
             "drivers": drivers,
         }
@@ -229,6 +305,20 @@ class DispatchService:
                 400,
                 "Order is not ready for dispatch",
                 "ORDER_NOT_READY_FOR_DISPATCH",
+            )
+
+        active_vehicles, active_drivers = _active_resource_orders(client)
+        if active_vehicles.get(request.vehicle_id):
+            raise BusinessError(
+                409,
+                "Vehicle is already assigned to an active delivery",
+                "VEHICLE_ACTIVE_ASSIGNMENT",
+            )
+        if active_drivers.get(request.driver_id):
+            raise BusinessError(
+                409,
+                "Driver is already assigned to an active delivery",
+                "DRIVER_ACTIVE_ASSIGNMENT",
             )
 
         # Step 2: Get and validate vehicle
@@ -311,6 +401,16 @@ class DispatchService:
                     "Driver is not available",
                     "DRIVER_NOT_AVAILABLE",
                 ),
+                "VEHICLE_ACTIVE_ASSIGNMENT": (
+                    409,
+                    "Vehicle is already assigned to an active delivery",
+                    "VEHICLE_ACTIVE_ASSIGNMENT",
+                ),
+                "DRIVER_ACTIVE_ASSIGNMENT": (
+                    409,
+                    "Driver is already assigned to an active delivery",
+                    "DRIVER_ACTIVE_ASSIGNMENT",
+                ),
                 "VEHICLE_BRANCH_MISMATCH": (
                     400,
                     "Vehicle does not belong to the order's branch",
@@ -348,6 +448,48 @@ class DispatchService:
         )
 
         return assignment, shipment
+
+    @staticmethod
+    def reconcile_resource_statuses(
+        client: SupabaseClientProtocol, assignment_id: int
+    ) -> None:
+        """Keep resource flags aligned with all remaining active deliveries."""
+        assignment = _select_one(client, "dispatch_assignments", "assignment_id", assignment_id)
+        if assignment is None:
+            return
+        active_vehicles, active_drivers = _active_resource_orders(client)
+        vehicle_id = assignment.get("vehicle_id")
+        driver_id = assignment.get("driver_id")
+        if isinstance(vehicle_id, int):
+            vehicle_status = (
+                VehicleStatus.IN_USE.value
+                if active_vehicles.get(vehicle_id)
+                else VehicleStatus.AVAILABLE.value
+            )
+            _database_operation(
+                "reconciling vehicle availability after terminal delivery",
+                lambda: (
+                    client.table("vehicles")
+                    .update({"status": vehicle_status})
+                    .eq("vehicle_id", vehicle_id)
+                    .execute()
+                ),
+            )
+        if isinstance(driver_id, int):
+            driver_status = (
+                DriverStatus.ASSIGNED.value
+                if active_drivers.get(driver_id)
+                else DriverStatus.AVAILABLE.value
+            )
+            _database_operation(
+                "reconciling driver availability after terminal delivery",
+                lambda: (
+                    client.table("drivers")
+                    .update({"status": driver_status})
+                    .eq("driver_id", driver_id)
+                    .execute()
+                ),
+            )
 
 
 def get_assignments_by_driver(

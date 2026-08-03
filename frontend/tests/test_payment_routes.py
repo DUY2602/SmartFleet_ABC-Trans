@@ -128,6 +128,20 @@ def test_setup_payment_handles_missing_method_and_backend_error(customer_client,
     assert b"private SQL detail" not in failed.data
 
 
+def test_setup_payment_redirects_when_order_is_not_awaiting_payment(customer_client, stub_api):
+    stub_api.queue(
+        "GET",
+        "/api/v1/orders/9",
+        success(order_data(status="CONFIRMED_FOR_DISPATCH")),
+    )
+
+    response = customer_client.get("/payments/9/setup")
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/orders/9/detail")
+    assert len(stub_api.calls) == 1
+
+
 def test_setup_payment_validates_and_retains_method(customer_client, stub_api):
     stub_api.queue("GET", "/api/v1/orders/9", success(order_data()))
     invalid = customer_client.post("/payments/9/setup", data={"method_type": "cash"})
@@ -222,6 +236,53 @@ def test_process_payment_prevents_duplicate_nonfailed_payment(customer_client, s
 
     assert response.status_code == 302
     assert not any(call["method"] == "POST" for call in stub_api.calls)
+
+
+def test_pending_gateway_can_be_completed_without_duplicate_payment(customer_client, stub_api):
+    queue_payment_page(
+        stub_api,
+        {
+            "payment_id": 10,
+            "order_id": 9,
+            "method_id": 4,
+            "amount": "125.00",
+            "status": "PENDING",
+            "attempt_count": 0,
+        },
+    )
+    stub_api.queue(
+        "PATCH",
+        "/api/v1/payments/10/status",
+        success({"payment_id": 10, "status": "PAID"}),
+    )
+
+    response = customer_client.post("/payments/9/process", data={"amount": "125.00"})
+
+    assert response.status_code == 302
+    assert stub_api.calls[-1]["method"] == "PATCH"
+    assert stub_api.calls[-1]["json"] == {"status": "PAID"}
+    assert not any(call["method"] == "POST" for call in stub_api.calls)
+
+
+def test_pending_gateway_page_explains_dispatch_is_locked(customer_client, stub_api):
+    queue_payment_page(
+        stub_api,
+        {
+            "payment_id": 10,
+            "order_id": 9,
+            "method_id": 4,
+            "amount": "125.00",
+            "status": "PENDING",
+            "attempt_count": 0,
+        },
+    )
+
+    response = customer_client.get("/payments/9/process")
+
+    assert response.status_code == 200
+    assert b"Payment authorization is incomplete" in response.data
+    assert b"dispatch remains locked" in response.data
+    assert b"Complete payment authorization" in response.data
 
 
 def test_third_gateway_failure_has_terminal_message(customer_client, stub_api):

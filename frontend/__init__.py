@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from flask import Flask, render_template, session
@@ -24,6 +25,9 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+
+    if not app.config.get("POD_UPLOAD_DIR"):
+        app.config["POD_UPLOAD_DIR"] = str(Path(app.instance_path) / "pod_uploads")
 
     if not test_config or "SESSION_COOKIE_SECURE" not in test_config:
         app.config["SESSION_COOKIE_SECURE"] = app.config.get("APP_ENV") not in {

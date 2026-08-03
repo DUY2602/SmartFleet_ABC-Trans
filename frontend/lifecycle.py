@@ -197,6 +197,8 @@ def build_payment_attempts(payment: dict[str, Any] | None) -> list[dict[str, Any
 
 
 def build_tracking_visual(points: Any) -> dict[str, Any]:
+    vietnam_latitude_range = (8.0, 24.0)
+    vietnam_longitude_range = (102.0, 110.0)
     valid: list[dict[str, Any]] = []
     invalid_count = 0
     for raw in points if isinstance(points, list) else []:
@@ -209,7 +211,10 @@ def build_tracking_visual(points: Any) -> dict[str, Any]:
         except (TypeError, ValueError):
             invalid_count += 1
             continue
-        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        if not (
+            vietnam_latitude_range[0] <= latitude <= vietnam_latitude_range[1]
+            and vietnam_longitude_range[0] <= longitude <= vietnam_longitude_range[1]
+        ):
             invalid_count += 1
             continue
         valid.append({**raw, "latitude": latitude, "longitude": longitude})

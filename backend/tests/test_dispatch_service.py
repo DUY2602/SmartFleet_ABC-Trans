@@ -195,3 +195,60 @@ class TestCreateDispatchAssignment:
         except BusinessError as exc:
             assert exc.status_code == 400
             assert exc.error_code == "ORDER_NOT_READY_FOR_DISPATCH"
+
+    def test_rejects_stale_available_vehicle_with_active_delivery(self, fake_supabase):
+        fake_supabase.add_order(order_id=108, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+        DispatchService.create_dispatch_assignment(
+            fake_supabase,
+            type("Request", (), {"order_id": 108, "vehicle_id": 1, "driver_id": 1})(),
+        )
+        fake_supabase.find("vehicles", "vehicle_id", 1)["status"] = "AVAILABLE"
+        fake_supabase.add_order(order_id=109, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+
+        with pytest.raises(BusinessError) as error:
+            DispatchService.create_dispatch_assignment(
+                fake_supabase,
+                type("Request", (), {"order_id": 109, "vehicle_id": 1, "driver_id": 2})(),
+            )
+
+        assert error.value.status_code == 409
+        assert error.value.error_code == "VEHICLE_ACTIVE_ASSIGNMENT"
+
+    def test_rejects_stale_available_driver_with_active_delivery(self, fake_supabase):
+        fake_supabase.add_order(order_id=110, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+        DispatchService.create_dispatch_assignment(
+            fake_supabase,
+            type("Request", (), {"order_id": 110, "vehicle_id": 1, "driver_id": 1})(),
+        )
+        fake_supabase.find("drivers", "driver_id", 1)["status"] = "AVAILABLE"
+        fake_supabase.add_order(order_id=111, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+
+        with pytest.raises(BusinessError) as error:
+            DispatchService.create_dispatch_assignment(
+                fake_supabase,
+                type("Request", (), {"order_id": 111, "vehicle_id": 2, "driver_id": 1})(),
+            )
+
+        assert error.value.status_code == 409
+        assert error.value.error_code == "DRIVER_ACTIVE_ASSIGNMENT"
+
+
+class TestResourceIntelligence:
+    def test_marks_active_resources_ineligible_even_when_status_is_stale(self, fake_supabase):
+        fake_supabase.add_order(order_id=112, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+        DispatchService.create_dispatch_assignment(
+            fake_supabase,
+            type("Request", (), {"order_id": 112, "vehicle_id": 1, "driver_id": 1})(),
+        )
+        fake_supabase.find("vehicles", "vehicle_id", 1)["status"] = "AVAILABLE"
+        fake_supabase.find("drivers", "driver_id", 1)["status"] = "AVAILABLE"
+        fake_supabase.add_order(order_id=113, status=OrderStatus.CONFIRMED_FOR_DISPATCH.value)
+
+        intelligence = DispatchService.get_resource_intelligence(fake_supabase, 113)
+        vehicle = next(item for item in intelligence["vehicles"] if item["vehicle_id"] == 1)
+        driver = next(item for item in intelligence["drivers"] if item["driver_id"] == 1)
+
+        assert vehicle["eligible"] is False
+        assert driver["eligible"] is False
+        assert "ORD-112" in vehicle["reasons"][0]
+        assert "ORD-112" in driver["reasons"][0]

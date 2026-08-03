@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Schematic route canvas: pickup branch and payment complete, shipment currently in transit, recipient drop-off still pending">
+  <title>Schematic SmartFleet route canvas</title>
+  <defs>
+    <pattern id="sfMapGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0v40" fill="none" stroke="#dde4ee" stroke-width="1"/>
+    </pattern>
+    <filter id="sfMapMarker" x="-70%" y="-70%" width="240%" height="240%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f1b2d" flood-opacity="0.24"/>
+    </filter>
+    <clipPath id="sfMapClip"><rect x="0" y="0" width="760" height="300"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#sfMapClip)">
+    <rect width="760" height="300" fill="#eef2f7"/>
+    <rect width="760" height="300" fill="url(#sfMapGrid)"/>
+
+    <!-- water body -->
+    <path d="M0 300v-84c62 6 97 25 124 48 27 23 42 32 66 36z" fill="#dbe7f4"/>
+
+    <!-- open ground -->
+    <rect x="520" y="190" width="112" height="70" rx="6" fill="#e4ecdf"/>
+    <rect x="96" y="40" width="86" height="54" rx="6" fill="#e4ecdf"/>
+
+    <!-- road network -->
+    <g stroke="#ffffff" stroke-width="16" stroke-linecap="square">
+      <path d="M-10 92h780M-10 206h780M214-10v320M598-10v320"/>
+    </g>
+    <g stroke="#c8d5e6" stroke-width="1" stroke-dasharray="10 12">
+      <path d="M-10 92h780M-10 206h780M214-10v320M598-10v320"/>
+    </g>
+
+    <!-- built blocks -->
+    <g fill="#e2e9f2">
+      <rect x="240" y="26" width="68" height="48" rx="4"/>
+      <rect x="322" y="20" width="54" height="54" rx="4"/>
+      <rect x="390" y="36" width="76" height="38" rx="4"/>
+      <rect x="480" y="24" width="48" height="50" rx="4"/>
+      <rect x="628" y="28" width="74" height="46" rx="4"/>
+      <rect x="26" y="126" width="72" height="58" rx="4"/>
+      <rect x="114" y="134" width="56" height="50" rx="4"/>
+      <rect x="252" y="124" width="90" height="62" rx="4"/>
+      <rect x="362" y="130" width="52" height="56" rx="4"/>
+      <rect x="456" y="120" width="74" height="66" rx="4"/>
+      <rect x="630" y="122" width="68" height="64" rx="4"/>
+      <rect x="254" y="234" width="82" height="52" rx="4"/>
+      <rect x="354" y="240" width="60" height="46" rx="4"/>
+      <rect x="430" y="230" width="64" height="56" rx="4"/>
+      <rect x="648" y="228" width="88" height="58" rx="4"/>
+    </g>
+
+    <!-- remaining leg -->
+    <path d="M436 128C506 106 570 98 668 62" fill="none" stroke="#94a3b8" stroke-width="3.5"
+          stroke-linecap="round" stroke-dasharray="1 11"/>
+
+    <!-- travelled leg -->
+    <path d="M84 234C148 228 196 214 256 188c62-27 112-38 180-60" fill="none" stroke="#2563eb"
+          stroke-width="4.5" stroke-linecap="round"/>
+
+    <!-- origin: pickup branch, complete -->
+    <g filter="url(#sfMapMarker)">
+      <circle cx="84" cy="234" r="11" fill="#ffffff"/>
+      <circle cx="84" cy="234" r="5.5" fill="#15803d"/>
+    </g>
+    <text x="104" y="238" font-family="'Source Sans 3','Segoe UI',sans-serif" font-size="13"
+          font-weight="600" fill="#334155">Pickup branch</text>
+
+    <!-- current position -->
+    <circle cx="436" cy="128" r="27" fill="#2563eb" opacity="0.12"/>
+    <g filter="url(#sfMapMarker)">
+      <rect x="416" y="108" width="40" height="40" rx="12" fill="#ffffff"/>
+      <g transform="translate(425 119)" fill="none" stroke="#2563eb" stroke-width="1.8"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 4h11v9H1z"/>
+        <path d="M12 7h4l3 3v3h-7z"/>
+        <circle cx="5" cy="15" r="2"/>
+        <circle cx="15" cy="15" r="2"/>
+      </g>
+    </g>
+    <text x="466" y="132" font-family="'Source Sans 3','Segoe UI',sans-serif" font-size="13"
+          font-weight="600" fill="#1d4ed8">In transit</text>
+
+    <!-- destination: pending -->
+    <g filter="url(#sfMapMarker)">
+      <circle cx="668" cy="62" r="11" fill="#ffffff"/>
+      <circle cx="668" cy="62" r="6" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="3 3"/>
+    </g>
+    <text x="560" y="42" font-family="'Source Sans 3','Segoe UI',sans-serif" font-size="13"
+          font-weight="600" fill="#475569">Recipient drop-off</text>
+  </g>
+</svg>

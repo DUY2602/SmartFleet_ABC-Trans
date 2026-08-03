@@ -3,194 +3,185 @@
 {% from "components/stage_rail.html" import shipment_stage_rail %}
 {% from "components/lifecycle_timeline.html" import lifecycle_timeline %}
 {% from "components/tracking_visual.html" import tracking_visual %}
-{% from "components/order_summary.html" import order_summary %}
-{% block title %}Shipment tracking — SmartFleet{% endblock %}
+{% block title %}Shipment tracking &mdash; SmartFleet{% endblock %}
 {% block head %}
   {{ super() }}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tracking.css', v='20260803-workflow-v3') }}">
 {% endblock %}
 
 {% block content %}
   {{ shipment_stage_rail(order=order, shipment=shipment, active='a4', compact=true) }}
-  <main class="sf-task-page">
-    <header class="sf-page-heading">
+  {% set snapshot = order.search_criteria_snapshot %}
+  {% set current_user = get_current_user() %}
+  <main class="sf-task-page sf-tracking-page">
+    <header class="sf-tracking-heading">
       <div>
-        <span>A4 · Tracking &amp; POD</span>
-        <h1>{{ ('Shipment SHP-' ~ shipment.shipment_id) if shipment else 'Shipment tracking' }}</h1>
-        <p>{{ order.search_criteria_snapshot.pickup_location }} → {{ order.search_criteria_snapshot.dropoff_location }} · linked to <code>ORD-{{ order.order_id }}</code></p>
+        <div class="sf-tracking-title-line">
+          <h1>{{ ('Shipment SHP-' ~ shipment.shipment_id) if shipment else 'Shipment tracking' }}</h1>
+          {% if shipment %}{{ status_badge(shipment.current_milestone) }}{% endif %}
+        </div>
+        <p>Order <code>ORD-{{ order.order_id }}</code> &middot; {{ order.assigned_driver_name or 'Driver assignment pending' }}</p>
       </div>
-      <div class="sf-page-actions">
-        {% set current_user = get_current_user() %}
-        <a class="sf-dark-action" href="{{ url_for('dashboard.index') if current_user and current_user.role == 'driver' else url_for('orders.view_order', order_id=order.order_id) }}">Back to {{ 'dashboard' if current_user and current_user.role == 'driver' else 'order' }}</a>
-      </div>
+      <a class="sf-tracking-back" href="{{ url_for('dashboard.index') if current_user and current_user.role == 'driver' else url_for('orders.view_order', order_id=order.order_id) }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        Back to {{ 'dashboard' if current_user and current_user.role == 'driver' else 'order' }}
+      </a>
     </header>
 
     {% if error_message %}
-      <div class="sf-recovery-banner" role="alert">
-        <div><strong>Tracking context could not load</strong><p>{{ error_message }}</p></div>
-        <a href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Retry tracking</a>
+      <div class="sf-tracking-alert" role="alert"><div><strong>Tracking context could not load</strong><p>{{ error_message }}</p></div><a href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Retry</a></div>
+    {% endif %}
+
+    {% if resource_conflicts and current_user and current_user.role in ['admin', 'driver'] %}
+      <div class="sf-tracking-alert" role="alert">
+        <div><strong>Resource conflict on this active shipment</strong><p>{{ resource_conflicts|join('; ') }}. Complete or resolve one shipment before this resource is assigned again.</p></div>
+        <a href="{{ url_for('dashboard.index') }}">Review active work</a>
       </div>
     {% endif %}
 
-    {# Only let the route panel claim the full column height when it has a route to draw. #}
-    <div class="sf-task-split{% if route_visual and route_visual.points %} sf-task-split--stretch{% endif %}">
-      <div class="sf-track-column">
-        {{ tracking_visual(route_visual, tracking_events, shipment, order.order_id) }}
+    <section class="sf-shipment-command" aria-labelledby="shipment-command-title">
+      <div class="sf-shipment-command-state">
+        <span>Current milestone</span>
+        <strong id="shipment-command-title">{{ shipment.current_milestone|status_label if shipment else 'Not dispatched' }}</strong>
+      </div>
+      <div class="sf-shipment-command-destination">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-13A7 7 0 1 0 5 8c0 6.8 7 13 7 13Z"/><circle cx="12" cy="8" r="2.5"/></svg>
+        <div>
+          <span>{{ 'Deliver to' if shipment and shipment.current_milestone in ['PICKED_UP', 'IN_TRANSIT'] else 'Delivery address' }}</span>
+          <strong>{{ snapshot.dropoff_location }}</strong>
+        </div>
+      </div>
+      <dl>
+        <div><dt>Pickup</dt><dd>{{ snapshot.pickup_location }}</dd></div>
+        <div><dt>Position sharing</dt><dd>{{ (tracking.stream_status|status_label) if tracking else 'Optional / off' }}</dd></div>
+      </dl>
+    </section>
+
+    <div class="sf-tracking-layout">
+      <div class="sf-tracking-primary">
+        {{ tracking_visual(route_visual, tracking_events, shipment, order) }}
       </div>
 
-      <div class="sf-track-aside">
-        {{ order_summary(order, title='Shipment context', show_amount=false) }}
-
-        <section class="sf-record-panel sf-live-state">
-          <header>
-            <div><h2>Live state</h2></div>
-          </header>
-          <dl class="sf-record-facts">
-            <div><dt>Order</dt><dd>{{ status_badge(order.status) }}</dd></div>
-            <div><dt>Milestone</dt><dd>{{ status_badge(shipment.current_milestone) if shipment else 'Not dispatched' }}</dd></div>
-            <div><dt>Stream</dt><dd>{{ (tracking.stream_status|status_label) if tracking else 'Not started' }}</dd></div>
-            <div><dt>GPS points</dt><dd>{{ tracking.points|length if tracking and tracking.points else 0 }}</dd></div>
-          </dl>
-        </section>
-
-        {% if can_manage and shipment %}
-          <section class="sf-control-panel" aria-labelledby="a4-controls-title">
-            <header>
-              <h2 id="a4-controls-title">Operations controls</h2>
-              <p>Only the transitions permitted by the current milestone are offered.</p>
-            </header>
-
-            {% if shipment.current_milestone in ['DELIVERED', 'DELIVERY_FAILED'] %}
-              <div class="sf-rule-block" role="status">
-                <strong>Tracking controls locked</strong>
-                <p>{{ shipment.current_milestone|status_label }} is a terminal shipment state. Review the event history{% if shipment.current_milestone == 'DELIVERED' %} and POD{% endif %} instead.</p>
-              </div>
-            {% elif not tracking %}
+      <aside class="sf-tracking-actions" aria-label="Shipment actions">
+        <section class="sf-milestone-action" aria-labelledby="milestone-action-title">
+          {% if not shipment %}
+            <span class="sf-action-state is-waiting">Waiting</span>
+            <h2 id="milestone-action-title">Shipment not created</h2>
+            <p>Dispatch must assign a vehicle and driver before delivery tracking begins.</p>
+          {% elif shipment.current_milestone == 'PICKED_UP' %}
+            <span class="sf-action-state is-ready">Next action</span>
+            <h2 id="milestone-action-title">Begin the trip</h2>
+            <p>Confirm departure from <strong>{{ snapshot.pickup_location }}</strong>. The delivery destination remains the customer-entered address above.</p>
+            {% if can_manage %}
               <form method="post" class="js-protected-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="action" value="create_tracking">
-                <button class="sf-signal-action" type="submit">Start tracking stream</button>
+                <input type="hidden" name="action" value="update_milestone">
+                <input type="hidden" name="milestone" value="IN_TRANSIT">
+                <button class="sf-primary-action" type="submit">Mark as in transit</button>
               </form>
-            {% else %}
-              <form method="post" class="sf-control-form sf-gps-form js-protected-form" id="gps-point-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="action" value="add_point">
-                <div class="sf-control-form-heading">
-                  <div>
-                    <span class="sf-section-kicker">Driver location</span>
-                    <h3>Record GPS point</h3>
-                  </div>
-                  <span class="sf-live-indicator"><i aria-hidden="true"></i> Stream live</span>
-                </div>
-                {% if field_errors.get('coordinates') %}<div id="coordinate-errors" class="sf-field-error" role="alert">{% for message in field_errors.get('coordinates', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
-                <div class="sf-location-capture">
+            {% else %}<p class="sf-readonly-note">The assigned driver updates this milestone.</p>{% endif %}
+          {% elif shipment.current_milestone == 'IN_TRANSIT' %}
+            <span class="sf-action-state is-active">In transit</span>
+            <h2 id="milestone-action-title">Complete the delivery</h2>
+            <p>Deliver to the customer-entered address <strong>{{ snapshot.dropoff_location }}</strong>. Mark delivery only after the recipient accepts the shipment.</p>
+            {% if can_manage %}
+              <div class="sf-milestone-buttons">
+                <form method="post" class="js-protected-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="update_milestone">
+                  <input type="hidden" name="milestone" value="DELIVERED">
+                  <button class="sf-primary-action" type="submit">Mark delivered</button>
+                </form>
+                <form method="post" class="js-protected-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="update_milestone">
+                  <input type="hidden" name="milestone" value="DELIVERY_FAILED">
+                  <button class="sf-failure-action" type="submit">Report delivery issue</button>
+                </form>
+              </div>
+            {% else %}<p class="sf-readonly-note">The assigned driver confirms the delivery outcome.</p>{% endif %}
+          {% elif shipment.current_milestone == 'DELIVERED' and not pod %}
+            <span class="sf-action-state is-ready">Evidence required</span>
+            <h2 id="milestone-action-title">Add proof of delivery</h2>
+            <p>The shipment reached the delivery address. Record the recipient and upload the handover photo.</p>
+            {% if can_manage %}<a class="sf-primary-action" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Upload delivery proof</a>{% endif %}
+          {% elif shipment.current_milestone == 'DELIVERED' %}
+            <span class="sf-action-state is-complete">Complete</span>
+            <h2 id="milestone-action-title">Delivery evidence recorded</h2>
+            <p>Received by <strong>{{ pod.recipient_signature }}</strong> at <time datetime="{{ pod.timestamp }}">{{ pod.timestamp|format_datetime }}</time>.</p>
+            <a class="sf-secondary-action" href="{{ pod.photo_evidence_url }}" target="_blank" rel="noopener">View handover photo</a>
+          {% else %}
+            <span class="sf-action-state is-failed">Closed</span>
+            <h2 id="milestone-action-title">Delivery issue recorded</h2>
+            <p>This shipment is in a terminal failure state. Review the audit history for the recorded transition.</p>
+          {% endif %}
+        </section>
+
+        {% if can_manage and shipment and shipment.current_milestone not in ['DELIVERED', 'DELIVERY_FAILED'] %}
+          <details class="sf-position-tools"{% if field_errors.get('coordinates') %} open{% endif %}>
+            <summary>
+              <span><strong>Optional position sharing</strong><small>Add device telemetry without changing the delivery address</small></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div>
+              {% if not tracking %}
+                <p>Enable a tracking stream only if live position evidence is needed for this delivery.</p>
+                <form method="post" class="js-protected-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="create_tracking">
+                  <button class="sf-secondary-action" type="submit">Enable position sharing</button>
+                </form>
+              {% else %}
+                <form method="post" class="sf-position-form js-protected-form" id="gps-point-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="action" value="add_point">
+                  <input id="gps-latitude" name="latitude" type="hidden" value="{{ form_values.get('latitude', '') }}">
+                  <input id="gps-longitude" name="longitude" type="hidden" value="{{ form_values.get('longitude', '') }}">
+                  {% if field_errors.get('coordinates') %}<div id="coordinate-errors" class="sf-field-error" role="alert">{% for message in field_errors.get('coordinates', []) %}<p>{{ message }}</p>{% endfor %}</div>{% endif %}
                   <button class="sf-location-action" id="capture-device-location" type="button">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2.1 2.1M16.9 16.9 19 19M19 5l-2.1 2.1M7.1 16.9 5 19"/></svg>
-                    <span><strong>Use current location</strong><small>Request a fresh GPS fix from this device</small></span>
+                    <span><strong>Use this device location</strong><small>Nothing is saved until you confirm</small></span>
                   </button>
-                  <p id="gps-capture-status" class="sf-location-status" role="status" aria-live="polite">Your location is only stored after you select “Save GPS point”.</p>
-                </div>
-
-                <details class="sf-manual-coordinates"{% if field_errors.get('coordinates') or form_values.get('latitude') %} open{% endif %}>
-                  <summary>Enter coordinates manually</summary>
-                  <div class="sf-control-pair">
-                    <label for="gps-latitude">Latitude
-                      <input id="gps-latitude" class="sf-field{% if field_errors.get('coordinates') %} is-invalid{% endif %}" name="latitude" type="number" min="-90" max="90" step="0.000001" inputmode="decimal" required value="{{ form_values.get('latitude', '') }}"{% if field_errors.get('coordinates') %} aria-invalid="true" aria-describedby="coordinate-errors"{% endif %}>
-                    </label>
-                    <label for="gps-longitude">Longitude
-                      <input id="gps-longitude" class="sf-field{% if field_errors.get('coordinates') %} is-invalid{% endif %}" name="longitude" type="number" min="-180" max="180" step="0.000001" inputmode="decimal" required value="{{ form_values.get('longitude', '') }}"{% if field_errors.get('coordinates') %} aria-invalid="true" aria-describedby="coordinate-errors"{% endif %}>
-                    </label>
-                  </div>
-                  <small class="sf-field-hint">Decimal coordinates only: latitude −90 to 90, longitude −180 to 180.</small>
-                </details>
-                <button class="sf-primary-action sf-save-location" type="submit">Save GPS point</button>
-              </form>
-
-              <form method="post" class="sf-control-form js-protected-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="action" value="update_milestone">
-                <h3>Update milestone</h3>
-                <label>Next state
-                  <select class="sf-field" name="milestone" required>
-                    <option value="">Select milestone</option>
-                    {% if shipment.current_milestone == 'PICKED_UP' %}
-                      <option value="IN_TRANSIT">In transit</option>
-                    {% elif shipment.current_milestone == 'IN_TRANSIT' %}
-                      <option value="DELIVERED">Delivered</option>
-                    {% endif %}
-                    {% if shipment.current_milestone not in ['DELIVERED', 'DELIVERY_FAILED'] %}
-                      <option value="DELIVERY_FAILED">Delivery failed</option>
-                    {% endif %}
-                  </select>
-                </label>
-                <button class="sf-dark-action" type="submit">Update status</button>
-              </form>
-            {% endif %}
-          </section>
+                  <p id="gps-capture-status" class="sf-location-status" role="status" aria-live="polite">No position selected.</p>
+                  <button class="sf-secondary-action sf-save-location" id="save-device-location" type="submit" disabled>Save this position</button>
+                </form>
+              {% endif %}
+            </div>
+          </details>
         {% endif %}
 
         {% if can_manage and payment_info and payment_info.method and payment_info.payment and payment_info.method.method_type == 'COD' %}
-          <section class="sf-control-panel is-cod">
-            <header><h2>Cash on delivery</h2></header>
+          <section class="sf-payment-check">
+            <div><h2>Cash on delivery</h2><p>Payment <code>PAY-{{ payment_info.payment.payment_id }}</code></p></div>
             {% if payment_info.payment.status == 'PENDING' %}
-              <p>Confirm cash collection against <code>PAY-{{ payment_info.payment.payment_id }}</code>.</p>
               <form method="post" action="{{ url_for('payments.confirm_cod', order_id=order.order_id) }}" class="js-protected-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="sf-signal-action" type="submit">Confirm COD collected</button>
+                <button class="sf-secondary-action" type="submit">Confirm cash collected</button>
               </form>
-            {% else %}
-              <p>COD status: <strong>{{ payment_info.payment.status|status_label }}</strong>.</p>
-            {% endif %}
+            {% else %}{{ status_badge(payment_info.payment.status) }}{% endif %}
           </section>
         {% endif %}
-
-        <section class="sf-control-panel">
-          <header><h2>Proof of delivery</h2></header>
-          {% if pod %}
-            <p>Delivered to <strong>{{ pod.recipient_signature }}</strong> at <time datetime="{{ pod.timestamp }}">{{ pod.timestamp|format_datetime }}</time>.</p>
-            <a class="sf-row-action" href="{{ pod.photo_evidence_url }}" target="_blank" rel="noopener">View evidence →</a>
-          {% elif can_manage and shipment and shipment.current_milestone == 'DELIVERED' %}
-            <p>The shipment is delivered and awaiting recipient evidence.</p>
-            <a class="sf-signal-action" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
-          {% else %}
-            <p>POD becomes available after the shipment is marked delivered.</p>
-          {% endif %}
-        </section>
-      </div>
+      </aside>
     </div>
 
     {% if tracking and tracking.points %}
-      <section class="sf-record-panel">
-        <header>
-          <div>
-            <h2>Recorded GPS points</h2>
-            <p>Every coordinate stored against this tracking stream, in recorded order.</p>
-          </div>
-          <a class="sf-refresh-link" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Refresh points</a>
-        </header>
+      <details class="sf-technical-log">
+        <summary>Technical GPS log <span>{{ tracking.points|length }} saved {{ 'position' if tracking.points|length == 1 else 'positions' }}</span></summary>
         <div class="sf-table-wrap">
           <table class="sf-operations-table">
-            <thead><tr><th>Point</th><th>Latitude</th><th>Longitude</th><th>Time</th></tr></thead>
-            <tbody>
-              {% for point in tracking.points %}
-                <tr>
-                  <td><span>GPS-{{ point.point_id }}</span></td>
-                  <td>{{ point.latitude }}</td>
-                  <td>{{ point.longitude }}</td>
-                  <td><time datetime="{{ point.timestamp }}">{{ point.timestamp|format_datetime }}</time></td>
-                </tr>
-              {% endfor %}
-            </tbody>
+            <thead><tr><th>Point</th><th>Latitude</th><th>Longitude</th><th>Recorded</th></tr></thead>
+            <tbody>{% for point in tracking.points %}<tr><td><span>GPS-{{ point.point_id }}</span></td><td>{{ point.latitude }}</td><td>{{ point.longitude }}</td><td><time datetime="{{ point.timestamp }}">{{ point.timestamp|format_datetime }}</time></td></tr>{% endfor %}</tbody>
           </table>
         </div>
-      </section>
+      </details>
     {% endif %}
 
-    {{ lifecycle_timeline(timeline, 'Connected delivery lifecycle') }}
+    <div class="sf-tracking-audit">{{ lifecycle_timeline(timeline, 'Full order audit history') }}</div>
   </main>
 {% endblock %}
 {% block scripts %}
   {{ super() }}
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
-  <script src="{{ url_for('static', filename='js/tracking_map.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/tracking_map.js', v='20260803-workflow-v3') }}"></script>
 {% endblock %}

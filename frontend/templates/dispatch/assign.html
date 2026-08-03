@@ -4,13 +4,12 @@
 {% block title %}Assign dispatch resources{% endblock %}
 
 {% block content %}
-{{ shipment_stage_rail(order=order, active='a3') }}
+{{ shipment_stage_rail(order=order, active='auto') }}
 <main class="sf-task-page sf-dispatch-page">
   <header class="sf-page-heading">
     <div>
-      <span>A3 · Dispatch</span>
-      <h1>Assign vehicle and driver</h1>
-      <p>{% if order %}<code>ORD-{{ order.order_id }}</code> · choose an eligible pair for this shipment.{% else %}Resource context unavailable.{% endif %}</p>
+      <h1>{{ 'Assign vehicle and driver' if dispatch_ready else 'Dispatch readiness' }}</h1>
+      <p>{% if order %}<code>ORD-{{ order.order_id }}</code> · {{ 'choose one exclusive resource pair for this shipment.' if dispatch_ready else 'review the workflow gate before assigning resources.' }}{% else %}Resource context unavailable.{% endif %}</p>
     </div>
     <a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Back to Action Centre</a>
   </header>
@@ -37,8 +36,16 @@
       </dl>
     </section>
 
-    {% if order.status != 'CONFIRMED_FOR_DISPATCH' %}
-      <div class="sf-rule-block" role="alert"><strong>Dispatch is blocked</strong><p>This order is {{ order.status|status_label }}. A3 requires Confirmed for dispatch.</p></div>
+    {% if not dispatch_ready %}
+      <section class="sf-rule-block" role="alert">
+        <strong>Dispatch is blocked</strong>
+        {% if dispatch_blockers %}
+          <ul>{% for blocker in dispatch_blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>
+        {% else %}
+          <p>This order is {{ order.status|status_label }}. Payment and order confirmation must finish before A3.</p>
+        {% endif %}
+        <a class="sf-detail-secondary-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Return to authoritative order state</a>
+      </section>
     {% else %}
       {% set selected_vehicle_id = form_values.get('vehicle_id') or (eligible_vehicles[0].vehicle_id if eligible_vehicles else '') %}
       {% set selected_driver_id = form_values.get('driver_id') or (eligible_drivers[0].driver_id if eligible_drivers else '') %}
@@ -86,7 +93,7 @@
         <div class="sf-resource-picker-grid">
           <section class="sf-resource-picker" aria-labelledby="vehicle-picker-title">
             <header>
-              <div><span class="sf-picker-step">01</span><div><h2 id="vehicle-picker-title">Choose vehicle</h2><p>Best fit uses the least spare capacity that still satisfies the cargo rule.</p></div></div>
+              <div><span class="sf-picker-step">01</span><div><h2 id="vehicle-picker-title">Choose vehicle</h2><p>Best fit uses the least spare capacity that passes capacity, branch and active-delivery guards.</p></div></div>
               <span class="sf-resource-count">{{ eligible_vehicles|length }} available</span>
             </header>
 
@@ -155,7 +162,7 @@
 
           <section class="sf-resource-picker" aria-labelledby="driver-picker-title">
             <header>
-              <div><span class="sf-picker-step">02</span><div><h2 id="driver-picker-title">Choose driver</h2><p>Only an available driver at the origin branch may be assigned.</p></div></div>
+              <div><span class="sf-picker-step">02</span><div><h2 id="driver-picker-title">Choose driver</h2><p>Only an available driver with no other active delivery may be assigned.</p></div></div>
               <span class="sf-resource-count">{{ eligible_drivers|length }} available</span>
             </header>
 
@@ -204,7 +211,7 @@
           <div>
             <span>{{ 'Ready for authoritative validation' if eligible_vehicles and eligible_drivers else 'Waiting for eligible resources' }}</span>
             <strong id="assignment-selection-title">{{ 'Vehicle and driver selected' if eligible_vehicles and eligible_drivers else 'Assignment cannot be created yet' }}</strong>
-            <small>{% if eligible_vehicles and eligible_drivers %}<span id="assignment-vehicle-summary">{{ eligible_vehicles[0].plate_number }}</span> + <span id="assignment-driver-summary">{{ eligible_drivers[0].full_name }}</span> · {% endif %}Backend rechecks state, capacity, branch and availability.</small>
+            <small>{% if eligible_vehicles and eligible_drivers %}<span id="assignment-vehicle-summary">{{ eligible_vehicles[0].plate_number }}</span> + <span id="assignment-driver-summary">{{ eligible_drivers[0].full_name }}</span> · {% endif %}Backend rechecks payment state, capacity, branch and exclusive active assignment.</small>
           </div>
           {% if eligible_vehicles and eligible_drivers %}<button class="sf-primary-action" type="submit">Create dispatch assignment</button>{% else %}<a class="sf-dark-action" href="{{ url_for('dashboard.index') }}">Return to Action Centre</a>{% endif %}
         </footer>

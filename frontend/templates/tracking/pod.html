@@ -1,95 +1,120 @@
 {% extends "base.html" %}
 {% from "components/status_badge.html" import status_badge %}
 {% from "components/stage_rail.html" import shipment_stage_rail %}
-{% from "components/order_summary.html" import order_summary %}
-{% block title %}Proof of delivery — SmartFleet{% endblock %}
+{% block title %}Proof of delivery &mdash; SmartFleet{% endblock %}
+{% block head %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tracking.css', v='20260803-route-v2') }}">
+{% endblock %}
 
 {% block content %}
   {{ shipment_stage_rail(order=order, shipment=shipment, active='a4', compact=true) }}
-  <main class="sf-task-page">
-    <header class="sf-page-heading">
+  {% set snapshot = order.search_criteria_snapshot %}
+  <main class="sf-task-page sf-pod-page">
+    <header class="sf-pod-heading">
       <div>
-        <span>A4 · Proof of delivery</span>
+        <a class="sf-pod-back" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Back to tracking
+        </a>
         <h1>Proof of delivery</h1>
-        <p>Recipient evidence for {% if shipment %}<code>SHP-{{ shipment.shipment_id }}</code>{% endif %} on <code>ORD-{{ order.order_id }}</code>. POD closes the delivery and releases the reserved fleet resources.</p>
+        <p>Record who accepted the shipment and attach the handover photo taken at delivery.</p>
       </div>
-      <div class="sf-page-actions">
-        <a class="sf-dark-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Back to tracking</a>
-      </div>
+      {% if shipment %}<div class="sf-pod-shipment-id"><span>Shipment</span><strong>SHP-{{ shipment.shipment_id }}</strong>{{ status_badge(shipment.current_milestone) }}</div>{% endif %}
     </header>
 
     {% if api_error %}
-      <div class="sf-form-alert" role="alert">
-        <strong>Proof of delivery was not recorded</strong>
-        <span>{{ api_error_message }}</span>
+      <div class="sf-tracking-alert" role="alert">
+        <div><strong>Proof of delivery was not recorded</strong><p>{{ api_error_message }}</p></div>
       </div>
     {% endif %}
 
-    <div class="sf-task-split">
-      <section class="sf-task-main">
-        {% if pod %}
-          <div class="sf-outcome is-success" role="status">
-            <div>
-              <span class="sf-data-label">Delivery confirmed</span>
-              <strong>Signed by {{ pod.recipient_signature }}</strong>
-              <p>Recorded <time datetime="{{ pod.timestamp }}">{{ pod.timestamp|format_datetime }}</time>.</p>
-            </div>
-            <a class="sf-signal-action" href="{{ pod.photo_evidence_url }}" target="_blank" rel="noopener">View evidence</a>
-          </div>
-        {% elif can_manage and shipment and shipment.current_milestone == 'DELIVERED' %}
-          <form method="post" class="sf-payment-form js-protected-form">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <div class="sf-evidence-checklist" role="note">
-              <strong>Before you confirm</strong>
-              <ul><li>Shipment milestone is Delivered</li><li>Recipient name is recorded</li><li>Handover photo link is available</li></ul>
-            </div>
-            <div class="sf-amount-field">
-              <label for="recipient_signature">Recipient signature (name)</label>
-              <input class="sf-field{% if field_errors is defined and field_errors.get('recipient_signature') %} is-invalid{% endif %}" id="recipient_signature" name="recipient_signature" type="text"
-                     placeholder="e.g. Nguyen Van A" required
-                     value="{{ form_values.get('recipient_signature', '') if form_values is defined else '' }}"{% if field_errors is defined and field_errors.get('recipient_signature') %} aria-invalid="true" aria-describedby="recipient-signature-error"{% endif %}>
-              <small>The name of the person who accepted the shipment at the drop-off address.</small>
-              {% if field_errors is defined and field_errors.get('recipient_signature') %}<p id="recipient-signature-error" class="sf-field-error">{{ field_errors.get('recipient_signature')|join(' ') }}</p>{% endif %}
-            </div>
-            <div class="sf-amount-field">
-              <label for="photo_evidence_url">Photo evidence URL</label>
-              <input class="sf-field{% if field_errors is defined and field_errors.get('photo_evidence_url') %} is-invalid{% endif %}" id="photo_evidence_url" name="photo_evidence_url" type="url"
-                     placeholder="https://..." required
-                     value="{{ form_values.get('photo_evidence_url', '') if form_values is defined else '' }}"{% if field_errors is defined and field_errors.get('photo_evidence_url') %} aria-invalid="true" aria-describedby="photo-evidence-error"{% endif %}>
-              <small>A link to the handover photo captured on delivery.</small>
-              {% if field_errors is defined and field_errors.get('photo_evidence_url') %}<p id="photo-evidence-error" class="sf-field-error">{{ field_errors.get('photo_evidence_url')|join(' ') }}</p>{% endif %}
-            </div>
-            <div class="sf-form-actions">
-              <button class="sf-signal-action" type="submit">Confirm delivery</button>
-              <a class="sf-quiet-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Cancel</a>
-            </div>
-            <p class="sf-completion-note">Recording POD completes the evidence step. The order becomes Completed only when delivery and payment conditions are both satisfied.</p>
-          </form>
-        {% elif can_manage %}
-          <div class="sf-rule-block" role="status">
-            <strong>Proof of delivery is locked</strong>
-            <p>POD can only be recorded once the shipment milestone reaches <strong>Delivered</strong>. This shipment is currently <strong>{{ shipment.current_milestone|status_label if shipment else 'not dispatched' }}</strong>. Advance the milestone from the tracking console first.</p>
-          </div>
-        {% else %}
-          <div class="sf-rule-block" role="status">
-            <strong>No proof of delivery yet</strong>
-            <p>The assigned driver records recipient evidence once the shipment is delivered.</p>
-          </div>
-        {% endif %}
-      </section>
+    <section class="sf-pod-destination" aria-label="Delivery destination">
+      <span class="sf-pod-destination-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-13A7 7 0 1 0 5 8c0 6.8 7 13 7 13Z"/><circle cx="12" cy="8" r="2.5"/></svg>
+      </span>
+      <div><small>Confirm handover at the customer-entered address</small><strong>{{ snapshot.dropoff_location }}</strong></div>
+    </section>
 
-      <div class="sf-track-aside">
-        {{ order_summary(order, title='Shipment context', show_amount=false) }}
-        {% if shipment %}
-          <section class="sf-record-panel sf-live-state">
-            <header><div><h2>Delivery state</h2></div></header>
-            <dl class="sf-record-facts">
-              <div><dt>Shipment</dt><dd>SHP-{{ shipment.shipment_id }}</dd></div>
-              <div><dt>Milestone</dt><dd>{{ status_badge(shipment.current_milestone) }}</dd></div>
-            </dl>
-          </section>
-        {% endif %}
+    {% if pod %}
+      <section class="sf-pod-complete" role="status">
+        <div class="sf-pod-complete-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></div>
+        <div>
+          <span>Delivery evidence recorded</span>
+          <h2>Received by {{ pod.recipient_signature }}</h2>
+          <p>Submitted <time datetime="{{ pod.timestamp }}">{{ pod.timestamp|format_datetime }}</time>. This evidence is attached to order <code>ORD-{{ order.order_id }}</code>.</p>
+        </div>
+        <a class="sf-primary-action" href="{{ pod.photo_evidence_url }}" target="_blank" rel="noopener">View handover photo</a>
+      </section>
+    {% elif can_manage and shipment and shipment.current_milestone == 'DELIVERED' %}
+      <div class="sf-pod-layout">
+        <form method="post" enctype="multipart/form-data" class="sf-pod-form js-protected-form" novalidate>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <div class="sf-pod-section-head">
+            <span>1</span>
+            <div><h2>Recipient</h2><p>Name the person who accepted the shipment.</p></div>
+          </div>
+          <div class="sf-pod-field">
+            <label for="recipient_signature">Recipient name</label>
+            <input class="sf-field{% if field_errors.get('recipient_signature') %} is-invalid{% endif %}" id="recipient_signature" name="recipient_signature" type="text" autocomplete="name" placeholder="e.g. Nguyen Van A" required value="{{ form_values.get('recipient_signature', '') }}"{% if field_errors.get('recipient_signature') %} aria-invalid="true" aria-describedby="recipient-signature-error"{% endif %}>
+            {% if field_errors.get('recipient_signature') %}<div id="recipient-signature-error" class="sf-field-error" role="alert">{{ field_errors.get('recipient_signature')|join(' ') }}</div>{% endif %}
+          </div>
+
+          <div class="sf-pod-divider"></div>
+          <div class="sf-pod-section-head">
+            <span>2</span>
+            <div><h2>Handover photo</h2><p>Take a clear photo or select one from this device.</p></div>
+          </div>
+          <label class="sf-pod-upload{% if field_errors.get('photo_evidence') %} is-invalid{% endif %}" for="photo_evidence" id="pod-upload-zone">
+            <input id="photo_evidence" name="photo_evidence" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" capture="environment" required{% if field_errors.get('photo_evidence') %} aria-invalid="true" aria-describedby="photo-evidence-error"{% endif %}>
+            <span class="sf-pod-upload-placeholder" id="pod-upload-placeholder">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l1.4-2h5.2L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <strong>Take or choose a photo</strong>
+              <small>JPG, PNG or WebP &middot; maximum 5 MB</small>
+            </span>
+            <span class="sf-pod-preview" id="pod-preview" hidden>
+              <img id="pod-preview-image" alt="Selected handover evidence preview">
+              <span><strong id="pod-preview-name"></strong><small>Choose a different photo</small></span>
+            </span>
+          </label>
+          {% if field_errors.get('photo_evidence') %}<div id="photo-evidence-error" class="sf-field-error" role="alert">{{ field_errors.get('photo_evidence')|join(' ') }}</div>{% endif %}
+
+          <div class="sf-pod-consent" role="note">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+            <p>The image is stored as protected delivery evidence. Only users allowed to view this shipment can open it.</p>
+          </div>
+          <div class="sf-pod-actions">
+            <button class="sf-primary-action" type="submit">Submit delivery proof</button>
+            <a class="sf-secondary-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Cancel</a>
+          </div>
+        </form>
+
+        <aside class="sf-pod-guidance" aria-label="Evidence guidance">
+          <h2>A useful delivery photo shows</h2>
+          <ol>
+            <li><span>01</span><div><strong>The completed handover</strong><p>Photograph the parcel after it has reached the recipient.</p></div></li>
+            <li><span>02</span><div><strong>A clear, usable image</strong><p>Avoid blur, darkness, or unrelated screenshots.</p></div></li>
+            <li><span>03</span><div><strong>No unnecessary personal data</strong><p>Do not photograph IDs, payment cards, or private documents.</p></div></li>
+          </ol>
+          <div class="sf-pod-rule"><strong>Business rule</strong><p>POD is available only after the shipment milestone is Delivered. Order completion still depends on the required payment state.</p></div>
+        </aside>
       </div>
-    </div>
+    {% elif can_manage %}
+      <section class="sf-pod-locked" role="status">
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+        <div><h2>Proof of delivery is locked</h2><p>Advance the shipment from <strong>{{ shipment.current_milestone|status_label if shipment else 'not dispatched' }}</strong> to <strong>Delivered</strong> before recording recipient evidence.</p></div>
+        <a class="sf-primary-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Return to tracking</a>
+      </section>
+    {% else %}
+      <section class="sf-pod-locked" role="status">
+        <span aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+        <div><h2>No delivery proof yet</h2><p>The assigned driver records the recipient and handover photo after delivery.</p></div>
+      </section>
+    {% endif %}
   </main>
+{% endblock %}
+{% block scripts %}
+  {{ super() }}
+  <script src="{{ url_for('static', filename='js/pod_upload.js') }}"></script>
 {% endblock %}

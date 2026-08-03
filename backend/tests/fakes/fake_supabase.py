@@ -494,6 +494,23 @@ class FakeSupabase:
         driver = self.find("drivers", "driver_id", driver_id)
         if driver is None or driver["status"] != "AVAILABLE":
             return {"created": False, "reason": "DRIVER_NOT_AVAILABLE"}
+        active_assignment_ids = {
+            shipment["assignment_id"]
+            for shipment in self.tables["shipments"]
+            if shipment.get("current_milestone") in {"PICKED_UP", "IN_TRANSIT"}
+        }
+        if any(
+            assignment.get("vehicle_id") == vehicle_id
+            and assignment.get("assignment_id") in active_assignment_ids
+            for assignment in self.tables["dispatch_assignments"]
+        ):
+            return {"created": False, "reason": "VEHICLE_ACTIVE_ASSIGNMENT"}
+        if any(
+            assignment.get("driver_id") == driver_id
+            and assignment.get("assignment_id") in active_assignment_ids
+            for assignment in self.tables["dispatch_assignments"]
+        ):
+            return {"created": False, "reason": "DRIVER_ACTIVE_ASSIGNMENT"}
         if vehicle["branch_id"] != order["origin_branch_id"]:
             return {"created": False, "reason": "VEHICLE_BRANCH_MISMATCH"}
         requested_volume = order["search_criteria_snapshot"].get("volume_m3", 0)

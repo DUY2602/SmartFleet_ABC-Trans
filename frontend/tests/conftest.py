@@ -1,5 +1,8 @@
+import shutil
 from collections import defaultdict
+from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -45,15 +48,20 @@ def stub_api() -> StubApiClient:
 
 @pytest.fixture
 def flask_app(stub_api: StubApiClient):
-    return create_app(
+    upload_dir = Path(__file__).parents[2] / "instance" / "test-pod-uploads" / uuid4().hex
+    app = create_app(
         {
             "TESTING": True,
             "APP_ENV": "testing",
             "SECRET_KEY": "frontend-test-key",
             "CSRF_ENABLED": False,
             "API_CLIENT": stub_api,
+            "POD_UPLOAD_DIR": str(upload_dir),
+            "GOGODUK_API_KEY": "",
         }
     )
+    yield app
+    shutil.rmtree(upload_dir, ignore_errors=True)
 
 
 @pytest.fixture

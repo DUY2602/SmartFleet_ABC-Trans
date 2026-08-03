@@ -1,7 +1,6 @@
 from flask import Blueprint, current_app, redirect, render_template, request, url_for
 
 from frontend.api_client import ApiClient
-from frontend.lifecycle import build_lifecycle_timeline
 from frontend.security import get_current_user, is_authenticated
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
@@ -76,6 +75,7 @@ def _build_action_groups(role, lifecycles):
     groups = []
     if role == "admin":
         specs = [
+            ("Resource conflicts", "No driver or vehicle is shared by active orders", "conflict"),
             ("Assessment queue", "New requests awaiting an A1 decision", "assessment"),
             ("Payment attention", "Approved or failed A2 records needing review", "payment"),
             ("Ready for dispatch", "Orders eligible for A3 resource assignment", "dispatch"),
@@ -120,19 +120,23 @@ def _build_action_groups(role, lifecycles):
             description = "Review the connected lifecycle."
 
             if role == "admin":
-                if key == "assessment" and status == "PENDING_APPROVAL":
+                if key == "conflict" and dispatch.get("resource_conflicts"):
+                    matches, label = True, "Review resource conflict"
+                    href = url_for("tracking.view_tracking", order_id=order_id)
+                    description = "; ".join(dispatch["resource_conflicts"])
+                elif key == "assessment" and status == "PENDING_APPROVAL":
                     matches, label, description = (
                         True,
                         "Assess order",
                         "Open the A1 assessment decision.",
                     )
-                elif key == "payment" and (
-                    status == "APPROVED_PENDING_PAYMENT" or payment.get("status") == "FAILED"
-                ):
-                    matches, label, description = (
-                        True,
-                        "Review payment",
-                        "Inspect PAY status and attempt capacity.",
+                elif key == "payment" and status == "APPROVED_PENDING_PAYMENT":
+                    matches = True
+                    label = "Review payment"
+                    description = (
+                        "Gateway payment failed; customer retry is available."
+                        if payment.get("status") == "FAILED"
+                        else "Customer payment or authorization is still required."
                     )
                 elif key == "dispatch" and status == "CONFIRMED_FOR_DISPATCH":
                     matches, label = True, "Assign resources"
@@ -162,9 +166,24 @@ def _build_action_groups(role, lifecycles):
                         "Start a linked corrected request; the original remains unchanged."
                     )
                 elif key == "payment" and status == "APPROVED_PENDING_PAYMENT":
-                    matches, label = True, "Set up payment"
-                    href = url_for("payments.setup_payment", order_id=order_id)
-                    description = "Choose the supported A2 method."
+                    matches = True
+                    method = (lifecycle.get("payment") or {}).get("method") or {}
+                    if method:
+                        label = (
+                            "Retry payment"
+                            if payment.get("status") == "FAILED"
+                            else "Complete payment"
+                        )
+                        href = url_for("payments.process_payment", order_id=order_id)
+                        description = (
+                            "Resolve the failed gateway attempt."
+                            if payment.get("status") == "FAILED"
+                            else "Finish the existing payment authorization."
+                        )
+                    else:
+                        label = "Set up payment"
+                        href = url_for("payments.setup_payment", order_id=order_id)
+                        description = "Choose the supported A2 method."
                 elif key == "active" and status == "DISPATCHED":
                     matches, label = True, "Track shipment"
                     href = url_for("tracking.view_tracking", order_id=order_id)
@@ -225,6 +244,7 @@ def _dashboard_focus(role, groups):
     """Return one dominant action and remove its duplicate from supporting queues."""
     priorities = {
         "admin": [
+            "Resource conflicts",
             "Assessment queue",
             "Payment attention",
             "Ready for dispatch",
@@ -321,6 +341,5 @@ def index():
         supporting_groups=supporting_groups,
         featured_action=featured_action,
         pipeline=_build_pipeline(lifecycles),
-        featured_timeline=(build_lifecycle_timeline(lifecycles[0]) if lifecycles else []),
         dashboard_error=dashboard_error,
     )

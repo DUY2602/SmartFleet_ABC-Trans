@@ -155,7 +155,13 @@ class PaymentService:
     def create_payment_method(
         client: SupabaseClientProtocol, request: PaymentMethodCreateRequest
     ) -> PaymentMethod:
-        get_order_from_service(client, request.order_id)
+        order = get_order_from_service(client, request.order_id)
+        if order.status != OrderStatus.APPROVED_PENDING_PAYMENT:
+            raise BusinessError(
+                409,
+                "Payment setup is not available in the order's current state",
+                "ORDER_NOT_PAYABLE",
+            )
 
         existing = _select_one(client, "payment_methods", "order_id", request.order_id)
         if existing is not None:

@@ -37,12 +37,34 @@
             </div>
             <a class="sf-signal-action" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
           </div>
+        {% elif payment and payment.status == 'PENDING' and method.method_type == 'GATEWAY' %}
+          <div class="sf-form-alert" role="status">
+            <strong>Payment authorization is incomplete</strong>
+            <span>This gateway record is still pending, so dispatch remains locked. Complete the authorization below.</span>
+          </div>
+          <form method="post" class="sf-payment-form js-protected-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="amount" value="{{ payment.amount }}">
+            <div class="sf-amount-field">
+              <label for="pending-amount">Pending amount</label>
+              <input class="sf-field" id="pending-amount" type="text" readonly value="${{ '%.2f'|format(payment.amount|float) }}">
+              <small>The existing payment record will be completed; a duplicate payment will not be created.</small>
+            </div>
+            <label class="sf-simulate-toggle">
+              <input name="simulate_failure" type="checkbox" value="yes">
+              <span><strong>Test a failed authorization</strong><small>Prototype demonstration only. No bank is contacted.</small></span>
+            </label>
+            <div class="sf-form-actions">
+              <button class="sf-signal-action" type="submit">Complete payment authorization</button>
+              <a class="sf-quiet-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Cancel</a>
+            </div>
+          </form>
         {% elif payment and payment.status == 'PENDING' %}
           <div class="sf-outcome is-deferred" role="status">
             <div>
               <span class="sf-data-label">Deferred settlement</span>
               <strong>{{ method.method_type|method_label }} payment is pending</strong>
-              <p>This method settles later, so the order may still continue to dispatch.</p>
+              <p>This deferred method allows dispatch now and settles at its defined business event.</p>
             </div>
             <a class="sf-dark-action" href="{{ url_for('orders.view_order', order_id=order.order_id) }}">Return to order</a>
           </div>

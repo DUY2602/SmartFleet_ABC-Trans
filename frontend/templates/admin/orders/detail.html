@@ -3,232 +3,273 @@
 {% from "components/stage_rail.html" import shipment_stage_rail %}
 {% from "components/lifecycle_timeline.html" import lifecycle_timeline, payment_attempt_ledger %}
 {% block title %}Order #{{ order.order_id if order else 'unavailable' }} &mdash; Admin{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/order-detail.css') }}">
+{% endblock %}
 
 {% block content %}
 {{ shipment_stage_rail(order=order, shipment=dispatch.shipment if dispatch else none) }}
-<main class="sf-task-page">
-  <header class="sf-page-heading">
-    <div>
-      <span>A1 · Order record</span>
-      <h1>Order {{ ('ORD-' ~ order.order_id) if order else 'unavailable' }}</h1>
-      {% if order %}
-        <p>{{ order.search_criteria_snapshot.pickup_location }} → {{ order.search_criteria_snapshot.dropoff_location }}</p>
-      {% endif %}
-    </div>
-    <div class="sf-page-actions">
-      {% if order and order.status == 'PENDING_APPROVAL' %}
-        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="sf-signal-action" type="submit">Assess order</button>
-        </form>
-      {% endif %}
-      <a class="sf-dark-action" href="{{ url_for('orders.recent_orders') }}">All orders</a>
-    </div>
-  </header>
-
+<main class="sf-task-page sf-order-detail-page">
   {% if api_error %}
-    <div class="mt-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900" role="alert">
-      <strong class="block">Result unavailable</strong>
-      <p class="mt-1">{{ api_error_message }}</p>
-      <a class="mt-2 inline-flex font-semibold underline" href="{{ url_for('dashboard.index') }}">Return to Action Centre</a>
+    <div class="sf-detail-alert is-error" role="alert">
+      <div>
+        <strong>Order details are unavailable</strong>
+        <p>{{ api_error_message }}</p>
+      </div>
+      <a href="{{ url_for('dashboard.index') }}">Return to Action Centre</a>
     </div>
   {% endif %}
+
   {% if section_errors %}
-    <div class="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="alert">
-      <strong class="block">Some workflow details are unavailable</strong>
-      <ul class="mt-2 list-disc space-y-1 pl-5">{% for item in section_errors %}<li>{{ item }}</li>{% endfor %}</ul>
+    <div class="sf-detail-alert is-warning" role="alert">
+      <div>
+        <strong>Some workflow details could not load</strong>
+        <ul>{% for item in section_errors %}<li>{{ item }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  {% endif %}
+
+  {% if dispatch and dispatch.resource_conflicts %}
+    <div class="sf-recovery-banner" role="alert">
+      <div>
+        <strong>Active resource conflict detected</strong>
+        <p>{{ dispatch.resource_conflicts|join('; ') }}. Do not create another assignment; finish or operationally resolve one active shipment first.</p>
+      </div>
+      {% if dispatch.shipment %}<a href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Open shipment</a>{% endif %}
     </div>
   {% endif %}
 
   {% if order %}
-    {{ lifecycle_timeline(timeline) }}
-    {% if payment and payment.payment %}{{ payment_attempt_ledger(payment_attempts, payment.payment) }}{% endif %}
-    {# === ORDER SUMMARY === #}
-    <section class="sf-record-panel">
-      <header>
-        <div>
-          <h2>Order details</h2>
-          <p>The immutable request snapshot every later stage is validated against.</p>
-        </div>
-        {{ status_badge(order.status) }}
-      </header>
-      <dl class="sf-record-facts">
-        <div><dt>Customer</dt><dd>{{ (customer_names or {}).get(order.customer_id) or ('#' ~ order.customer_id) }}</dd></div>
-        <div><dt>Origin branch</dt><dd>{{ (branch_names or {}).get(order.origin_branch_id) or ('#' ~ order.origin_branch_id) }}</dd></div>
-        <div><dt>Service</dt><dd>{{ (order.search_criteria_snapshot.service_type or 'Needs clarification')|replace('_', ' ')|title }}</dd></div>
-        <div><dt>Goods</dt><dd>{{ (order.search_criteria_snapshot.goods_type or 'General')|replace('_', ' ')|title }}</dd></div>
-        <div><dt>Weight</dt><dd>{{ order.search_criteria_snapshot.weight_kg|format_number }} kg</dd></div>
-        <div><dt>Volume</dt><dd>{{ order.search_criteria_snapshot.volume_m3|format_number }} m³</dd></div>
-        <div class="is-wide"><dt>Pickup</dt><dd>{{ order.search_criteria_snapshot.pickup_location }}</dd></div>
-        <div class="is-wide"><dt>Drop-off</dt><dd>{{ order.search_criteria_snapshot.dropoff_location }}</dd></div>
-      </dl>
-      {% if order.search_criteria_snapshot.corrected_from_order_id %}<p class="sf-trace-note">Correction trace: this request was created from <a href="{{ url_for('orders.view_order', order_id=order.search_criteria_snapshot.corrected_from_order_id) }}">ORD-{{ order.search_criteria_snapshot.corrected_from_order_id }}</a>.</p>{% endif %}
-      <footer>Orders are retained for audit history and cannot be deleted after creation. A clarification outcome must be corrected through a new linked request.</footer>
-    </section>
+    {% set snapshot = order.search_criteria_snapshot %}
+    {% set customer_name = (customer_names or {}).get(order.customer_id) or ('Customer #' ~ order.customer_id) %}
+    {% set branch_name = (branch_names or {}).get(order.origin_branch_id) or ('Branch #' ~ order.origin_branch_id) %}
 
-    {# === ASSESSMENT SECTION === #}
-    {% if missing_assessment %}
-      <section class="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-8 shadow-soft">
-        <p class="text-xs font-semibold uppercase tracking-[0.22em] text-amber-700">Assessment pending</p>
-        <h2 class="mt-3 font-display text-3xl font-bold text-ink-950">This order has not been assessed</h2>
-        <p class="mt-3 max-w-2xl text-sm leading-7 text-ink-600">Run the backend assessment once to calculate the outcome.</p>
-        <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="mt-6 js-protected-form">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button class="inline-flex items-center justify-center rounded-lg bg-brand-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-700" type="submit">Assess this order</button>
-        </form>
-      </section>
-    {% elif assessment %}
-      {% set msg_map = {
-        'APPROVED': ('Order approved', 'Ready for payment', 'is-approved'),
-        'REJECTED': ('Order rejected', assessment.reason or 'No reason provided', 'is-rejected'),
-        'CLARIFICATION': ('More information required', assessment.reason or '', 'is-clarification'),
-      } %}
-      {% set title, desc, tone = msg_map.get(assessment.outcome, ('Assessment result', '', 'is-neutral')) %}
-      <section class="sf-record-panel sf-assessment {{ tone }}">
-        <header>
-          <div>
-            <span class="sf-data-label">Assessment result</span>
-            <h2>{{ title }}</h2>
-            {% if desc %}<p>{{ desc }}</p>{% endif %}
-          </div>
-          {{ status_badge(assessment.outcome) }}
-        </header>
-        <dl class="sf-record-facts">
-          {% if assessment.get('estimated_price') is not none %}
-            <div><dt>Estimated price</dt><dd class="sf-price">${{ '%.2f'|format(assessment.estimated_price|float) }}</dd></div>
-          {% endif %}
-          <div><dt>Reason</dt><dd>{{ assessment.reason or 'No exception noted' }}</dd></div>
-          <div><dt>Assessed at</dt><dd><time datetime="{{ assessment.created_at }}">{{ assessment.created_at|format_datetime }}</time></dd></div>
-        </dl>
-      </section>
-    {% endif %}
-
-    {# === PAYMENT SECTION (admin: read-only) === #}
-    <section class="sf-record-panel">
-      <header>
-        <div>
-          <h2>A2 · Payment</h2>
-          <p>Settlement state for this order, read-only for an administrator.</p>
+    <header class="sf-order-detail-header">
+      <div class="sf-order-title">
+        <div class="sf-order-title-line">
+          <h1>Order ORD-{{ order.order_id }}</h1>
+          {{ status_badge(order.status) }}
         </div>
-        {% if payment and payment.payment %}{{ status_badge(payment.payment.status) }}{% endif %}
-      </header>
-      {% if payment and (payment.method or payment.payment) %}
-        <dl class="sf-record-facts">
-          {% if payment.method %}
-            <div><dt>Method</dt><dd>{{ payment.method.method_type|method_label }}</dd></div>
-          {% endif %}
-          {% if payment.payment %}
-            <div><dt>Record</dt><dd>PAY-{{ payment.payment.payment_id }}</dd></div>
-            <div><dt>Amount</dt><dd>${{ '%.2f'|format(payment.payment.amount|float) }}</dd></div>
-          {% endif %}
-          {% if payment.receipt %}
-            <div class="is-wide"><dt>Receipt reference</dt><dd>{{ payment.receipt.receipt_reference }}</dd></div>
-            <div><dt>Issued</dt><dd><time datetime="{{ payment.receipt.issued_timestamp }}">{{ payment.receipt.issued_timestamp|format_datetime }}</time></dd></div>
-          {% endif %}
+        <p>{{ customer_name }} <span aria-hidden="true">&middot;</span> {{ branch_name }}</p>
+      </div>
+      <a class="sf-detail-back" href="{{ url_for('orders.recent_orders') }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        All orders
+      </a>
+    </header>
+
+    <section class="sf-order-overview" aria-label="Order overview">
+      <div class="sf-order-route-summary">
+        <div class="sf-route-summary-head">
+          <h2>Delivery route</h2>
+          <span>{{ (snapshot.service_type or 'Service pending')|replace('_', ' ')|title }}</span>
+        </div>
+        <ol class="sf-route-summary-list">
+          <li>
+            <span class="sf-route-marker is-pickup" aria-hidden="true"></span>
+            <div><small>Pickup</small><strong>{{ snapshot.pickup_location }}</strong></div>
+          </li>
+          <li>
+            <span class="sf-route-marker is-dropoff" aria-hidden="true"></span>
+            <div><small>Drop-off</small><strong>{{ snapshot.dropoff_location }}</strong></div>
+          </li>
+        </ol>
+        <dl class="sf-order-key-facts">
+          <div><dt>Goods</dt><dd>{{ (snapshot.goods_type or 'General cargo')|replace('_', ' ')|title }}</dd></div>
+          <div><dt>Weight</dt><dd>{{ snapshot.weight_kg|format_number }} kg</dd></div>
+          <div><dt>Volume</dt><dd>{{ snapshot.volume_m3|format_number }} m&sup3;</dd></div>
         </dl>
-        {% if payment.payment and payment.payment.status == 'PAID' %}
-          <footer><a class="sf-row-action" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt →</a></footer>
-        {% elif payment.method and payment.method.method_type == 'COD' and payment.payment and payment.payment.status == 'PENDING' %}
-          <footer>
-            <form method="post" action="{{ url_for('payments.confirm_cod', order_id=order.order_id) }}" class="js-protected-form">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button class="sf-signal-action" type="submit">Confirm COD collected</button>
-            </form>
-          </footer>
+      </div>
+
+      <aside class="sf-next-step" aria-labelledby="next-step-title">
+        {% if order.status == 'PENDING_APPROVAL' %}
+          <span class="sf-next-step-state is-action">Action required</span>
+          <h2 id="next-step-title">Assess this request</h2>
+          <p>Review the route and cargo, then record an approval, clarification, or rejection.</p>
+          <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="sf-signal-action" type="submit">Assess order</button>
+          </form>
+        {% elif order.status == 'PENDING_CLARIFICATION' %}
+          <span class="sf-next-step-state is-waiting">Waiting</span>
+          <h2 id="next-step-title">More information required</h2>
+          <p>The original request remains unchanged. Continue when the customer submits a corrected order.</p>
+          <a class="sf-detail-secondary-action" href="#stage-a1">Review assessment</a>
+        {% elif order.status == 'REJECTED' %}
+          <span class="sf-next-step-state is-stopped">Closed</span>
+          <h2 id="next-step-title">No further action</h2>
+          <p>This request was rejected. The reason remains available in the assessment record.</p>
+          <a class="sf-detail-secondary-action" href="#stage-a1">Review decision</a>
+        {% elif order.status == 'APPROVED_PENDING_PAYMENT' %}
+          <span class="sf-next-step-state is-waiting">Waiting on customer</span>
+          <h2 id="next-step-title">Payment is the next step</h2>
+          <p>The request is approved. Dispatch unlocks automatically after payment confirmation.</p>
+          <a class="sf-detail-secondary-action" href="#stage-a2">Review payment status</a>
+        {% elif order.status == 'CONFIRMED_FOR_DISPATCH' %}
+          <span class="sf-next-step-state is-action">Ready</span>
+          <h2 id="next-step-title">Assign the delivery</h2>
+          <p>Select an eligible vehicle and driver to create the shipment.</p>
+          <a class="sf-signal-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a>
+        {% elif order.status == 'DISPATCHED' %}
+          <span class="sf-next-step-state is-progress">In progress</span>
+          <h2 id="next-step-title">Monitor the shipment</h2>
+          <p>Review route events and proof-of-delivery readiness.</p>
+          {% if tracking and tracking.shipment %}
+            <a class="sf-signal-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Open tracking</a>
+          {% else %}
+            <a class="sf-detail-secondary-action" href="#stage-a4">Review tracking status</a>
+          {% endif %}
+        {% else %}
+          <span class="sf-next-step-state is-complete">Complete</span>
+          <h2 id="next-step-title">Delivery completed</h2>
+          <p>The workflow is closed. Tracking and proof records remain available for review.</p>
+          {% if tracking and tracking.shipment %}
+            <a class="sf-detail-secondary-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">View delivery record</a>
+          {% endif %}
         {% endif %}
-      {% else %}
-        <footer>No payment method or payment record exists yet.</footer>
-      {% endif %}
+      </aside>
     </section>
 
-    {# === DISPATCH SECTION (admin-only) === #}
-    <section class="sf-record-panel">
-      <header>
-        <div>
-          <h2>A3 · Dispatch assignment</h2>
-          <p>Reserved vehicle and driver, and the shipment record they created.</p>
+    <div class="sf-order-stage-list" aria-label="Order workflow details">
+      <details class="sf-order-stage" id="stage-a1"{% if order.status in ['PENDING_APPROVAL', 'PENDING_CLARIFICATION', 'REJECTED'] %} open{% endif %}>
+        <summary>
+          <span class="sf-order-stage-code">A1</span>
+          <span class="sf-order-stage-title"><strong>Request &amp; assessment</strong><small>Route, cargo and decision</small></span>
+          <span class="sf-order-stage-status">{{ (assessment.outcome|status_label) if assessment else 'Awaiting assessment' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="sf-order-stage-body">
+          <dl class="sf-detail-ledger">
+            <div><dt>Customer</dt><dd>{{ customer_name }}</dd></div>
+            <div><dt>Origin branch</dt><dd>{{ branch_name }}</dd></div>
+            <div><dt>Service</dt><dd>{{ (snapshot.service_type or 'Needs clarification')|replace('_', ' ')|title }}</dd></div>
+            <div><dt>Created</dt><dd>{% if order.created_at %}<time datetime="{{ order.created_at }}">{{ order.created_at|format_datetime }}</time>{% else %}Not recorded{% endif %}</dd></div>
+          </dl>
+
+          {% if missing_assessment %}
+            <div class="sf-stage-message is-warning">
+              <div><strong>This order has not been assessed</strong><p>Run the assessment to calculate the outcome.</p></div>
+              <form method="post" action="{{ url_for('orders.assess_order', order_id=order.order_id) }}" class="js-protected-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="sf-signal-action" type="submit">Assess order</button>
+              </form>
+            </div>
+          {% elif assessment %}
+            <div class="sf-assessment-result is-{{ assessment.outcome|lower }}">
+              <div>
+                <small>Decision</small>
+                <strong>{{ assessment.outcome|status_label }}</strong>
+                <p>{{ assessment.reason or ('Ready for payment' if assessment.outcome == 'APPROVED' else 'No reason recorded') }}</p>
+              </div>
+              <dl>
+                <div><dt>Estimated price</dt><dd>{% if assessment.get('estimated_price') is not none %}${{ '%.2f'|format(assessment.estimated_price|float) }}{% else %}Not recorded{% endif %}</dd></div>
+                <div><dt>Assessed</dt><dd><time datetime="{{ assessment.created_at }}">{{ assessment.created_at|format_datetime }}</time></dd></div>
+              </dl>
+            </div>
+          {% endif %}
+
+          {% if snapshot.corrected_from_order_id %}
+            <p class="sf-detail-trace">Created as a correction to <a href="{{ url_for('orders.view_order', order_id=snapshot.corrected_from_order_id) }}">ORD-{{ snapshot.corrected_from_order_id }}</a>.</p>
+          {% endif %}
+          <details class="sf-audit-note">
+            <summary>Why this order cannot be edited</summary>
+            <p>Orders are retained as immutable audit records. A clarification is corrected through a new linked request.</p>
+          </details>
         </div>
-        {% if dispatch and dispatch.shipment %}{{ status_badge(dispatch.shipment.current_milestone) }}{% endif %}
-      </header>
-      {% if dispatch and dispatch.assignment %}
-        <dl class="sf-record-facts">
-          {% if dispatch.vehicle %}
-            <div><dt>Vehicle</dt><dd>{{ dispatch.vehicle.plate_number }} · {{ dispatch.vehicle.capacity_volume|format_number }} m³</dd></div>
-          {% endif %}
-          {% if dispatch.driver %}
-            <div><dt>Driver</dt><dd>{{ dispatch.driver.full_name }} · licence {{ dispatch.driver.license_class }}</dd></div>
-          {% endif %}
-          {% if dispatch.shipment %}
-            <div><dt>Shipment</dt><dd>SHP-{{ dispatch.shipment.shipment_id }}</dd></div>
-          {% endif %}
-          <div><dt>Assigned at</dt><dd><time datetime="{{ dispatch.assignment.assignment_timestamp }}">{{ dispatch.assignment.assignment_timestamp|format_datetime }}</time></dd></div>
-          {% if dispatch.shipment %}
-            <div class="is-wide"><dt>Estimated ETA</dt><dd>{% if dispatch.shipment.estimated_eta %}<time datetime="{{ dispatch.shipment.estimated_eta }}">{{ dispatch.shipment.estimated_eta|format_datetime }}</time>{% else %}Not recorded{% endif %}</dd></div>
-          {% endif %}
-        </dl>
-      {% else %}
-        <footer>No assignment yet.</footer>
-      {% endif %}
-      {% if order.status == 'CONFIRMED_FOR_DISPATCH' %}
-        <footer><a class="sf-signal-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a></footer>
-      {% endif %}
-    </section>
+      </details>
 
-    {# === TRACKING SECTION === #}
-    {% if tracking and tracking.shipment %}
-      <section class="sf-record-panel">
-        <header>
-          <div>
-            <h2>A4 · Tracking &amp; POD</h2>
-            <p>Recorded route evidence and the recipient handover for this shipment.</p>
-          </div>
-          {{ status_badge(tracking.shipment.current_milestone) }}
-        </header>
-        <dl class="sf-record-facts">
-          <div><dt>Stream</dt><dd>{{ (tracking.tracking.stream_status|status_label) if tracking.tracking else 'Not started' }}</dd></div>
-          <div><dt>GPS points</dt><dd>{{ tracking.tracking.points|length if tracking.tracking and tracking.tracking.points else 0 }}</dd></div>
-          {% if tracking.pod %}
-            <div><dt>Recipient</dt><dd>{{ tracking.pod.recipient_signature }}</dd></div>
-            <div><dt>Delivered at</dt><dd><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></dd></div>
-            <div class="is-wide"><dt>Evidence</dt><dd><a class="sf-row-action" href="{{ tracking.pod.photo_evidence_url }}" target="_blank" rel="noopener">{{ tracking.pod.photo_evidence_url }}</a></dd></div>
+      <details class="sf-order-stage" id="stage-a2"{% if order.status == 'APPROVED_PENDING_PAYMENT' %} open{% endif %}>
+        <summary>
+          <span class="sf-order-stage-code">A2</span>
+          <span class="sf-order-stage-title"><strong>Payment</strong><small>Method, settlement and receipt</small></span>
+          <span class="sf-order-stage-status">{{ (payment.payment.status|status_label) if payment and payment.payment else 'Not started' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="sf-order-stage-body">
+          {% if payment and (payment.method or payment.payment) %}
+            <dl class="sf-detail-ledger">
+              <div><dt>Method</dt><dd>{{ payment.method.method_type|method_label if payment.method else 'Not selected' }}</dd></div>
+              <div><dt>Payment record</dt><dd>{{ ('PAY-' ~ payment.payment.payment_id) if payment.payment else 'Not created' }}</dd></div>
+              <div><dt>Amount</dt><dd>{% if payment.payment %}${{ '%.2f'|format(payment.payment.amount|float) }}{% else %}Not recorded{% endif %}</dd></div>
+              <div><dt>Receipt</dt><dd>{{ payment.receipt.receipt_reference if payment.receipt else 'Not issued' }}</dd></div>
+            </dl>
+            {% if payment.payment %}{{ payment_attempt_ledger(payment_attempts, payment.payment) }}{% endif %}
+            <div class="sf-stage-actions">
+              {% if payment.payment and payment.payment.status == 'PAID' %}
+                <a class="sf-detail-secondary-action" href="{{ url_for('payments.view_receipt', order_id=order.order_id) }}">View receipt</a>
+              {% elif payment.method and payment.method.method_type == 'COD' and payment.payment and payment.payment.status == 'PENDING' %}
+                <form method="post" action="{{ url_for('payments.confirm_cod', order_id=order.order_id) }}" class="js-protected-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="sf-signal-action" type="submit">Confirm COD collected</button>
+                </form>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="sf-stage-empty"><strong>Waiting for payment setup</strong><p>The customer has not selected a payment method yet. No administrator action is required.</p></div>
           {% endif %}
-        </dl>
-        {% if tracking.tracking and tracking.tracking.points %}
-          <div class="sf-table-wrap">
-            <table class="sf-operations-table">
-              <thead><tr><th>Point</th><th>Latitude</th><th>Longitude</th><th>Time</th></tr></thead>
-              <tbody>
-                {% for pt in tracking.tracking.points %}
-                  <tr>
-                    <td><span>GPS-{{ pt.point_id }}</span></td>
-                    <td>{{ pt.latitude }}</td>
-                    <td>{{ pt.longitude }}</td>
-                    <td><time datetime="{{ pt.timestamp }}">{{ pt.timestamp|format_datetime }}</time></td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        {% endif %}
-        {% if order.status in ['DISPATCHED', 'COMPLETED'] %}
-          <footer class="sf-panel-actions">
-            <a class="sf-dark-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Manage tracking</a>
-            {% if tracking.shipment.current_milestone == 'DELIVERED' and not tracking.pod %}
-              <a class="sf-signal-action" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
+        </div>
+      </details>
+
+      <details class="sf-order-stage" id="stage-a3"{% if order.status == 'CONFIRMED_FOR_DISPATCH' %} open{% endif %}>
+        <summary>
+          <span class="sf-order-stage-code">A3</span>
+          <span class="sf-order-stage-title"><strong>Dispatch</strong><small>Vehicle, driver and shipment</small></span>
+          <span class="sf-order-stage-status">{{ (dispatch.shipment.current_milestone|status_label) if dispatch and dispatch.shipment else 'Not assigned' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="sf-order-stage-body">
+          {% if dispatch and dispatch.assignment %}
+            <dl class="sf-detail-ledger">
+              <div><dt>Vehicle</dt><dd>{{ dispatch.vehicle.plate_number if dispatch.vehicle else 'Not recorded' }}{% if dispatch.vehicle %} &middot; {{ dispatch.vehicle.capacity_volume|format_number }} m&sup3;{% endif %}</dd></div>
+              <div><dt>Driver</dt><dd>{{ dispatch.driver.full_name if dispatch.driver else 'Not recorded' }}{% if dispatch.driver %} &middot; Licence {{ dispatch.driver.license_class }}{% endif %}</dd></div>
+              <div><dt>Shipment</dt><dd>{{ ('SHP-' ~ dispatch.shipment.shipment_id) if dispatch.shipment else 'Not created' }}</dd></div>
+              <div><dt>Assigned</dt><dd><time datetime="{{ dispatch.assignment.assignment_timestamp }}">{{ dispatch.assignment.assignment_timestamp|format_datetime }}</time></dd></div>
+              {% if dispatch.shipment %}<div><dt>Estimated arrival</dt><dd>{% if dispatch.shipment.estimated_eta %}<time datetime="{{ dispatch.shipment.estimated_eta }}">{{ dispatch.shipment.estimated_eta|format_datetime }}</time>{% else %}Not recorded{% endif %}</dd></div>{% endif %}
+            </dl>
+          {% else %}
+            <div class="sf-stage-empty"><strong>No dispatch assignment</strong><p>Vehicle and driver selection becomes available after payment confirmation.</p></div>
+          {% endif %}
+          {% if order.status == 'CONFIRMED_FOR_DISPATCH' %}
+            <div class="sf-stage-actions"><a class="sf-signal-action" href="{{ url_for('dispatch.assign', order_id=order.order_id) }}">Assign vehicle &amp; driver</a></div>
+          {% endif %}
+        </div>
+      </details>
+
+      <details class="sf-order-stage" id="stage-a4"{% if order.status in ['DISPATCHED', 'COMPLETED'] %} open{% endif %}>
+        <summary>
+          <span class="sf-order-stage-code">A4</span>
+          <span class="sf-order-stage-title"><strong>Tracking &amp; proof</strong><small>Route events and recipient handover</small></span>
+          <span class="sf-order-stage-status">{{ (tracking.shipment.current_milestone|status_label) if tracking and tracking.shipment else 'Not started' }}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="sf-order-stage-body">
+          {% if tracking and tracking.shipment %}
+            <dl class="sf-detail-ledger">
+              <div><dt>Shipment</dt><dd>SHP-{{ tracking.shipment.shipment_id }}</dd></div>
+              <div><dt>Tracking stream</dt><dd>{{ (tracking.tracking.stream_status|status_label) if tracking.tracking else 'Not started' }}</dd></div>
+              <div><dt>GPS points</dt><dd>{{ tracking.tracking.points|length if tracking.tracking and tracking.tracking.points else 0 }}</dd></div>
+              <div><dt>Recipient</dt><dd>{{ tracking.pod.recipient_signature if tracking.pod else 'Proof not recorded' }}</dd></div>
+              {% if tracking.pod %}<div><dt>Delivered</dt><dd><time datetime="{{ tracking.pod.timestamp }}">{{ tracking.pod.timestamp|format_datetime }}</time></dd></div>{% endif %}
+            </dl>
+            {% if tracking.pod and tracking.pod.photo_evidence_url %}
+              <p class="sf-detail-trace">Proof evidence: <a href="{{ tracking.pod.photo_evidence_url }}" target="_blank" rel="noopener">Open delivery photo</a>.</p>
             {% endif %}
-          </footer>
-        {% endif %}
-      </section>
-    {% else %}
-      <section class="sf-record-panel">
-        <header>
-          <div>
-            <h2>A4 · Tracking &amp; POD</h2>
-            <p>Tracking becomes available after a dispatch assignment creates a shipment.</p>
-          </div>
-        </header>
-      </section>
-    {% endif %}
+            <div class="sf-stage-actions">
+              <a class="sf-detail-secondary-action" href="{{ url_for('tracking.view_tracking', order_id=order.order_id) }}">Manage tracking</a>
+              {% if tracking.shipment.current_milestone == 'DELIVERED' and not tracking.pod %}
+                <a class="sf-signal-action" href="{{ url_for('tracking.proof_of_delivery', order_id=order.order_id) }}">Record proof of delivery</a>
+              {% endif %}
+            </div>
+          {% else %}
+            <div class="sf-stage-empty"><strong>Tracking is not available yet</strong><p>A shipment is created when dispatch is assigned.</p></div>
+          {% endif %}
+        </div>
+      </details>
+    </div>
+
+    <div class="sf-order-history">
+      {{ lifecycle_timeline(timeline, title='Full audit history') }}
+    </div>
   {% endif %}
 </main>
 {% endblock %}

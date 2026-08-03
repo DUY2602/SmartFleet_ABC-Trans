@@ -1,3 +1,6 @@
+from io import BytesIO
+from pathlib import Path
+
 from frontend.api_client import ApiResult
 
 
@@ -63,6 +66,8 @@ def test_tracking_page_uses_order_aggregate(flask_client, stub_api):
 
     assert response.status_code == 200
     assert b"Shipment tracking" in response.data
+    assert b'id="tracking-map"' in response.data
+    assert b"Address location service is not configured" in response.data
     assert [call["path"] for call in stub_api.calls] == ["/api/v1/order-lifecycles/9"]
 
 
@@ -81,7 +86,7 @@ def test_admin_can_start_tracking_with_shipment_id(flask_client, stub_api):
     assert stub_api.calls[-1]["path"] == "/api/v1/trackings/shipments/77"
 
 
-def test_pod_submission_uses_shipment_id(flask_client, stub_api):
+def test_pod_submission_uses_shipment_id(flask_app, flask_client, stub_api):
     data = tracking_data()
     data["shipment"]["current_milestone"] = "DELIVERED"
     stub_api.queue("GET", "/api/v1/orders/9", success(order_data()))
@@ -96,12 +101,22 @@ def test_pod_submission_uses_shipment_id(flask_client, stub_api):
         "/tracking/9/pod",
         data={
             "recipient_signature": "Nguyen Van A",
-            "photo_evidence_url": "https://example.com/pod.jpg",
+            "photo_evidence": (
+                BytesIO(b"\x89PNG\r\n\x1a\nproof-of-delivery"),
+                "handover.png",
+            ),
         },
+        content_type="multipart/form-data",
     )
 
     assert response.status_code == 302
     assert stub_api.calls[-1]["path"] == "/api/v1/trackings/shipments/77/pod"
+    photo_url = stub_api.calls[-1]["json"]["photo_evidence_url"]
+    assert photo_url.startswith("/tracking/9/pod/evidence/shp-77-")
+    assert photo_url.endswith(".png")
+    stored_files = list(Path(flask_app.config["POD_UPLOAD_DIR"]).iterdir())
+    assert len(stored_files) == 1
+    assert stored_files[0].read_bytes().startswith(b"\x89PNG")
 
 
 def test_customer_cannot_view_another_customers_tracking(customer_client, stub_api):
@@ -170,7 +185,7 @@ def test_driver_access_is_limited_to_assignment(flask_app, stub_api):
 
     assert forbidden.status_code == 403
     assert allowed.status_code == 200
-    assert b"Operations controls" in allowed.data
+    assert b"Next action" in allowed.data
     assert b"Back to dashboard" in allowed.data
 
 
@@ -271,9 +286,106 @@ def test_tracking_page_restores_device_gps_capture_and_map(flask_client, stub_ap
     assert response.status_code == 200
     assert b'id="capture-device-location"' in response.data
     assert b'id="tracking-map"' in response.data
-    assert b"Use current location" in response.data
+    assert b"Use this device location" in response.data
     assert b"tracking_map.js" in response.data
     assert b"leaflet@1.9.4" in response.data
+
+
+def test_tracking_page_renders_planned_pickup_dropoff_and_distance(flask_client, stub_api):
+    order = order_data()
+    order["search_criteria_snapshot"].update(
+        {
+            "pickup_latitude": 10.7769,
+            "pickup_longitude": 106.7009,
+            "dropoff_latitude": 10.8231,
+            "dropoff_longitude": 106.6297,
+        }
+    )
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(order=order)))
+
+    response = flask_client.get("/tracking/9")
+
+    assert response.status_code == 200
+    assert b'id="tracking-plan-data"' in response.data
+    assert b"10.7769" in response.data
+    assert b"106.6297" in response.data
+    assert b"Pickup" in response.data
+    assert b"Delivery" in response.data
+    assert b'id="planned-route-distance">Calculating' in response.data
+    assert b"Pickup confirmed" in response.data
+    assert b'"milestone": "PICKED_UP"' in response.data
+    assert b"Route coordinates unavailable" not in response.data
+
+
+def test_tracking_map_phase_changes_for_transit_and_delivery(flask_client, stub_api):
+    order = order_data()
+    order["search_criteria_snapshot"].update(
+        {
+            "pickup_latitude": 10.7769,
+            "pickup_longitude": 106.7009,
+            "dropoff_latitude": 10.8231,
+            "dropoff_longitude": 106.6297,
+        }
+    )
+    transit = tracking_data()
+    transit["shipment"]["current_milestone"] = "IN_TRANSIT"
+    stub_api.queue(
+        "GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(order=order, tracking=transit))
+    )
+    transit_page = flask_client.get("/tracking/9")
+
+    delivered = tracking_data()
+    delivered["shipment"]["current_milestone"] = "DELIVERED"
+    stub_api.queue(
+        "GET",
+        "/api/v1/order-lifecycles/9",
+        success(lifecycle_data(order=order, tracking=delivered)),
+    )
+    delivered_page = flask_client.get("/tracking/9")
+
+    assert b"Trip underway" in transit_page.data
+    assert b"active destination" in transit_page.data
+    assert b"Arrival confirmed" in delivered_page.data
+    assert b"is-milestone-delivered" in delivered_page.data
+
+
+def test_tracking_warns_operations_about_active_resource_conflict(flask_client, stub_api):
+    data = lifecycle_data()
+    data["dispatch"]["resource_conflicts"] = ["Driver is also reserved by ORD-8"]
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(data))
+
+    response = flask_client.get("/tracking/9")
+
+    assert response.status_code == 200
+    assert b"Resource conflict on this active shipment" in response.data
+    assert b"Driver is also reserved by ORD-8" in response.data
+
+
+def test_tracking_resolves_legacy_route_with_server_side_geocoder(
+    flask_app, flask_client, stub_api, monkeypatch
+):
+    class StubLocation:
+        def __init__(self, latitude, longitude):
+            self.latitude = latitude
+            self.longitude = longitude
+
+    class StubGeocoder:
+        def geocode(self, address):
+            if address == "District 1":
+                return StubLocation(10.7769, 106.7009)
+            return StubLocation(10.8231, 106.6297)
+
+    flask_app.config["GOGODUK_API_KEY"] = "test-key"
+    monkeypatch.setattr("frontend.tracking.routes._route_geocoder", lambda: StubGeocoder())
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data()))
+
+    response = flask_client.get("/tracking/9")
+
+    assert response.status_code == 200
+    assert b"10.7769" in response.data
+    assert b"106.6297" in response.data
+    assert b"Legacy route located from saved addresses" in response.data
+    assert b"Could not locate this legacy route" not in response.data
 
 
 def test_milestone_validation_and_update_use_shipment_id(flask_client, stub_api):
@@ -312,8 +424,9 @@ def test_pod_form_is_locked_before_delivery(flask_client, stub_api):
         "/tracking/9/pod",
         data={
             "recipient_signature": "Recipient",
-            "photo_evidence_url": "https://example.com/pod.jpg",
+            "photo_evidence": (BytesIO(b"\xff\xd8\xffphoto"), "pod.jpg"),
         },
+        content_type="multipart/form-data",
     )
 
     assert page.status_code == 200
@@ -323,7 +436,7 @@ def test_pod_form_is_locked_before_delivery(flask_client, stub_api):
     assert not any(call["method"] == "POST" for call in stub_api.calls)
 
 
-def test_pod_rejects_invalid_photo_url_and_retains_input(flask_client, stub_api):
+def test_pod_rejects_non_image_upload_and_retains_input(flask_client, stub_api):
     data = tracking_data()
     data["shipment"]["current_milestone"] = "DELIVERED"
     stub_api.queue("GET", "/api/v1/orders/9", success(order_data()))
@@ -333,13 +446,69 @@ def test_pod_rejects_invalid_photo_url_and_retains_input(flask_client, stub_api)
         "/tracking/9/pod",
         data={
             "recipient_signature": "Recipient",
-            "photo_evidence_url": "javascript:alert(1)",
+            "photo_evidence": (BytesIO(b"not-an-image"), "evidence.jpg"),
         },
+        content_type="multipart/form-data",
     )
 
     assert response.status_code == 422
-    assert b"valid HTTP or HTTPS photo URL" in response.data
+    assert b"Use a JPEG, PNG, or WebP image" in response.data
     assert b'value="Recipient"' in response.data
+    assert b'type="file"' in response.data
+    assert b'name="photo_evidence_url"' not in response.data
+
+
+def test_pod_form_uses_protected_image_upload(flask_client, stub_api):
+    data = tracking_data()
+    data["shipment"]["current_milestone"] = "DELIVERED"
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(tracking=data)))
+
+    response = flask_client.get("/tracking/9/pod")
+
+    assert response.status_code == 200
+    assert b'enctype="multipart/form-data"' in response.data
+    assert b'name="photo_evidence"' in response.data
+    assert b'accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"' in response.data
+    assert b'capture="environment"' in response.data
+    assert b"Thu Duc" in response.data
+
+
+def test_pod_evidence_is_served_only_for_the_recorded_file(flask_app, flask_client, stub_api):
+    filename = "shp-77-recorded.png"
+    upload_dir = Path(flask_app.config["POD_UPLOAD_DIR"])
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    (upload_dir / filename).write_bytes(b"\x89PNG\r\n\x1a\nprotected")
+    data = tracking_data()
+    data["shipment"]["current_milestone"] = "DELIVERED"
+    data["pod"] = {
+        "recipient_signature": "Recipient",
+        "photo_evidence_url": f"/tracking/9/pod/evidence/{filename}",
+        "timestamp": "2026-08-03T10:00:00+00:00",
+    }
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(tracking=data)))
+
+    response = flask_client.get(f"/tracking/9/pod/evidence/{filename}")
+
+    assert response.status_code == 200
+    assert response.data.endswith(b"protected")
+
+
+def test_in_transit_uses_customer_address_as_route_source(flask_client, stub_api):
+    data = tracking_data()
+    data["shipment"]["current_milestone"] = "IN_TRANSIT"
+    data["tracking"] = {"tracking_id": 5, "stream_status": "LIVE", "points": []}
+    stub_api.queue("GET", "/api/v1/order-lifecycles/9", success(lifecycle_data(tracking=data)))
+
+    response = flask_client.get("/tracking/9")
+
+    assert response.status_code == 200
+    assert b"Complete the delivery" in response.data
+    assert b"Deliver to" in response.data
+    assert b"Thu Duc" in response.data
+    assert b"customer-entered address" in response.data
+    assert b"Mark delivered" in response.data
+    assert b'type="number"' not in response.data
+    assert b"manual coordinates" not in response.data.lower()
 
 
 def test_tracking_page_shows_cod_payment_id_not_order_id(flask_client, stub_api):

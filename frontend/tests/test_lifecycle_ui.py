@@ -97,12 +97,13 @@ def test_tracking_visual_excludes_invalid_coordinates_and_marks_last_update():
         [
             {"point_id": 1, "latitude": 10.7, "longitude": 106.6, "timestamp": "t1"},
             {"point_id": 2, "latitude": 999, "longitude": 106.7, "timestamp": "bad"},
+            {"point_id": 4, "latitude": 50, "longitude": 50, "timestamp": "outside-vn"},
             {"point_id": 3, "latitude": 10.8, "longitude": 106.8, "timestamp": "t3"},
         ]
     )
 
     assert len(visual["points"]) == 2
-    assert visual["invalid_count"] == 1
+    assert visual["invalid_count"] == 2
     assert visual["last_updated"] == "t3"
     assert visual["polyline"]
 
@@ -234,7 +235,7 @@ def test_tracking_page_renders_route_markers_and_invalid_state(flask_client, stu
     response = flask_client.get("/tracking/7")
 
     assert response.status_code == 200
-    assert b"START" in response.data
-    assert b"LATEST" in response.data
-    assert b"1 invalid coordinate record was excluded" in response.data
-    assert b"PICKED_UP" in response.data
+    assert b"FIRST POSITION" in response.data
+    assert b"LATEST POSITION" in response.data
+    assert b"1 invalid or out-of-service-area coordinate record was excluded" in response.data
+    assert b"Picked up" in response.data

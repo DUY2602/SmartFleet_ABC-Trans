@@ -124,6 +124,26 @@ def test_valid_form_creates_order_and_uses_prg(flask_client, stub_api) -> None:
     assert call["json"]["search_criteria"]["volume_m3"] == 8.5
 
 
+def test_order_form_sends_planned_route_coordinates(flask_client, stub_api) -> None:
+    form = valid_order_form()
+    form.update(
+        {
+            "pickup_latitude": "10.776900",
+            "pickup_longitude": "106.700900",
+            "dropoff_latitude": "10.823100",
+            "dropoff_longitude": "106.629700",
+        }
+    )
+    stub_api.queue("POST", "/api/v1/orders", success(order_data(order_id=9), 201))
+
+    response = flask_client.post("/orders/new", data=form)
+
+    assert response.status_code == 302
+    criteria = stub_api.calls[0]["json"]["search_criteria"]
+    assert criteria["pickup_latitude"] == 10.7769
+    assert criteria["dropoff_longitude"] == 106.6297
+
+
 def test_clarification_choice_sends_null_service_type(flask_client, stub_api) -> None:
     form = valid_order_form()
     form["service_type"] = ""
