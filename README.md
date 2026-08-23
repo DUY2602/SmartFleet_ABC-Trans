@@ -158,7 +158,7 @@ an application failure.
 ## Deployment
 
 `render.yaml` defines two free-tier Render web services: a FastAPI service connected to Supabase and
-a public Flask/Jinja service that reaches the API over Render's private network. Render generates the
+a public Flask/Jinja service that reaches the API over its HTTPS service URL. Render generates the
 Flask session secret. The Supabase URL and service-role key remain manual secret inputs and must come
 from a disposable demonstration project, never a personal or production database.
 

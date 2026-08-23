@@ -32,8 +32,5 @@ services:
         value: production
       - key: FLASK_SECRET_KEY
         generateValue: true
-      - key: FASTAPI_HOSTPORT
-        fromService:
-          type: web
-          name: smartfleet-api-hoanglong212
-          property: hostport
+      - key: FASTAPI_URL
+        value: https://smartfleet-api-hoanglong212.onrender.com
