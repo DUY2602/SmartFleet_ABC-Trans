@@ -10,10 +10,9 @@ Supabase-hosted PostgreSQL schema.
 ## Portfolio links
 
 - **Source:** [github.com/DUY2602/SmartFleet_ABC-Trans](https://github.com/DUY2602/SmartFleet_ABC-Trans)
-- **Live demo:** deployment configuration is reviewable on `codex/portfolio-readiness`; a public URL
-  is not claimed until the team provisions a disposable Supabase project and verifies the hosted flow
+- **Live demo:** [smartfleet-demo-hoanglong212.onrender.com](https://smartfleet-demo-hoanglong212.onrender.com)
 - **Demo video:** add the final team demo link here when it is publicly available
-- **API documentation:** available at `/docs` while the FastAPI service is running
+- **API documentation:** [hosted OpenAPI](https://smartfleet-api-hoanglong212.onrender.com/docs)
 
 ## Architecture
 
@@ -191,8 +190,9 @@ OpenAPI at `/docs` is the source of truth for exact request and response schemas
 - Authentication is appropriate for an assignment demonstration, not production. Managed identity,
   password reset, rate limiting, stricter least-privilege authorization, and production RLS review
   remain hardening work.
-- A Render Blueprint is included, but the public demo remains unverified until team review and
-  disposable Supabase credentials are supplied.
+- The Render demo was verified against the existing team-owned SmartFleet Supabase project on
+  23 August 2026. Free services can cold-start, and availability still depends on that shared team
+  project remaining active.
 
 ## Submission and repository hygiene
 
