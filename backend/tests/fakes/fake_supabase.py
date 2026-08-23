@@ -246,9 +246,7 @@ class FakeSupabase:
                 updated.append(deepcopy(row))
         return updated
 
-    def delete_rows(
-        self, table_name: str, filters: list[tuple[str, Any]]
-    ) -> list[dict[str, Any]]:
+    def delete_rows(self, table_name: str, filters: list[tuple[str, Any]]) -> list[dict[str, Any]]:
         deleted = [
             deepcopy(row)
             for row in self.tables[table_name]

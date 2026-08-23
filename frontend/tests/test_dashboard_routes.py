@@ -199,9 +199,7 @@ def test_customer_dashboard_shows_payment_tracking_and_completed_work(customer_c
     assert b"View completed order" in response.data
 
 
-def test_dashboard_uses_order_status_as_authority_over_stale_failed_payment(
-    flask_client, stub_api
-):
+def test_dashboard_uses_order_status_as_authority_over_stale_failed_payment(flask_client, stub_api):
     record = lifecycle(
         order_data(6, "CONFIRMED_FOR_DISPATCH"),
         payment={"payment_id": 6, "status": "FAILED"},

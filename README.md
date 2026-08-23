@@ -1,12 +1,19 @@
 # SmartFleet ABC-Trans
 
-SmartFleet is a server-rendered logistics management prototype for SWE30003 Assignment 3. It
-implements four connected business areas with FastAPI, Flask, and Supabase PostgreSQL:
+SmartFleet is a team-built logistics management prototype that connects order assessment,
+simulated payment, fleet dispatch, shipment tracking, proof of delivery, and guarded order
+completion. The system uses a server-rendered Flask interface, a FastAPI REST API, and a
+Supabase-hosted PostgreSQL schema.
 
-1. Order creation and assessment
-2. Payment processing
-3. Fleet dispatch
-4. Shipment tracking and proof of delivery
+![SmartFleet admin workflow dashboard](submission/screenshots/ui-2026-07-31/admin-dashboard.png)
+
+## Portfolio links
+
+- **Source:** [github.com/DUY2602/SmartFleet_ABC-Trans](https://github.com/DUY2602/SmartFleet_ABC-Trans)
+- **Live demo:** deployment configuration is reviewable on `codex/portfolio-readiness`; a public URL
+  is not claimed until the team provisions a disposable Supabase project and verifies the hosted flow
+- **Demo video:** add the final team demo link here when it is publicly available
+- **API documentation:** available at `/docs` while the FastAPI service is running
 
 ## Architecture
 
@@ -15,7 +22,7 @@ Browser -> Flask/Jinja UI -> FastAPI REST API -> Services -> Supabase/PostgreSQL
 ```
 
 The browser never connects to Supabase directly. Flask owns presentation and sessions, FastAPI
-owns validation and application controllers, service modules own business rules, and PostgreSQL
+owns request validation and HTTP controllers, service modules own business rules, and PostgreSQL
 RPCs protect multi-record state transitions.
 
 ## Implemented workflow
@@ -28,113 +35,136 @@ PENDING_APPROVAL
   -> COMPLETED
 ```
 
-- A1 validates an order, checks whether one available vehicle can carry the requested volume,
-  records an assessment, and stores the calculated price.
-- A2 supports simulated Gateway, COD, and Postpaid strategies. Gateway failures can be retried
-  up to three times. COD and Postpaid may continue to dispatch with deferred settlement.
-- A3 atomically creates an assignment and shipment, reserves the vehicle and driver, and changes
-  the order to `DISPATCHED`.
-- A4 creates a tracking stream, records validated coordinates, enforces milestone transitions,
-  releases fleet resources at a terminal milestone, records POD, and completes a delivered paid
-  order.
+- **A1 — Order and assessment:** validates orders, checks whether an available vehicle can carry
+  the requested volume, records the assessment, and stores the calculated price.
+- **A2 — Payment:** supports simulated Gateway, COD, and Postpaid strategies. Gateway failures can
+  be retried up to three times; COD and Postpaid can continue with deferred settlement.
+- **A3 — Dispatch:** atomically creates an assignment and shipment, reserves a vehicle and driver,
+  and moves the order to `DISPATCHED`.
+- **A4 — Tracking and POD:** records validated coordinates and milestones, releases fleet resources
+  at a terminal milestone, protects proof-of-delivery uploads, and completes an eligible order.
 
-No real banking transaction is performed, in accordance with the assignment simplification.
+No real banking transaction is performed.
+
+## Team project and contribution boundaries
+
+The complete A1–A4 workflow is a **team result**. Git history and the repository ownership notes
+support the following attribution:
+
+- **Nguyen Hoang Long (`hoanglong212`):** A1 order/assessment API and Flask workflow; shared FastAPI
+  foundation; Supabase schema and seed integration; A1 and shared regression tests; design,
+  integration, and handoff documentation. Later commits also hardened cross-workflow UI and
+  integration behavior.
+- **Thien Khang:** A2 payment models, schemas, service, and routes.
+- **Duy (`DUY2602`):** A3 dispatch work and later cross-workflow integration.
+- **Huy Vo:** A4 tracking models, schemas, and service work.
+
+These boundaries describe repository evidence, not exclusive ownership of every final line. See
+[`docs/reflection-long.md`](docs/reflection-long.md) and
+[`docs/final-file-ownership.md`](docs/final-file-ownership.md) for the original handoff record.
 
 ## Project structure
 
-| Path | Purpose |
+| Path | Responsibility |
 |---|---|
-| `backend/app/api/` | FastAPI controllers |
-| `backend/app/services/` | Business logic and payment strategies |
-| `backend/app/schemas/` | Validated request and response DTOs |
-| `backend/app/models/` | Models for persisted records |
-| `backend/supabase/` | PostgreSQL schema and deterministic seed data |
-| `backend/tests/` | API, service, integration, and E2E tests |
-| `frontend/` | Flask application, routes, templates, CSS, and JavaScript |
-| `frontend/tests/` | UI controller and API client tests |
-| `docs/` | Design, evidence, integration, and verification notes |
+| `backend/app/api/` | FastAPI controllers for auth, orders, payments, dispatch, and tracking |
+| `backend/app/services/` | Workflow rules and payment strategies |
+| `backend/app/schemas/` | Validated request and response contracts |
+| `backend/app/models/` | Typed persisted-record models |
+| `backend/supabase/` | PostgreSQL schema, RPCs, and deterministic seed data |
+| `backend/tests/` | API, service, integration, and end-to-end tests |
+| `frontend/` | Flask application, API clients, routes, templates, CSS, and JavaScript |
+| `frontend/tests/` | UI controller and API-client tests |
+| `docs/` | Design, evidence, integration, ownership, and verification notes |
 
-## Requirements
+## Local setup
+
+### Requirements
 
 - Python 3.12
 - Node.js 20 or later
-- A disposable Supabase project for live execution
+- A disposable Supabase project for live database execution
 
-## Setup
+### Install and configure
 
-1. Create and activate a virtual environment:
+```bash
+python -m venv .venv
+```
 
-   ```bash
-   python -m venv .venv
-   ```
+Activate the environment on Windows PowerShell:
 
-   Windows PowerShell:
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-   ```powershell
-   .venv\Scripts\Activate.ps1
-   ```
+Then install dependencies and build the Tailwind stylesheet:
 
-   macOS/Linux:
+```bash
+python -m pip install -r requirements.txt
+npm ci
+npm run css:build
+```
 
-   ```bash
-   source .venv/bin/activate
-   ```
+Copy `.env.example` to `.env`, configure a non-production Supabase URL and server-side service-role
+key, then execute these files in the Supabase SQL editor:
 
-2. Install dependencies:
+1. `backend/supabase/schema.sql`
+2. `backend/supabase/seed.sql`
 
-   ```bash
-   python -m pip install -r requirements.txt
-   npm ci
-   npm run css:build
-   ```
+Never commit `.env` or a service-role key.
 
-3. Copy `.env.example` to `.env` and configure a non-production Supabase URL and server-side
-   service-role key. Never commit `.env`.
+### Run
 
-4. In the Supabase SQL editor, run:
+Start the API and frontend in separate terminals:
 
-   1. `backend/supabase/schema.sql`
-   2. `backend/supabase/seed.sql`
+```bash
+python -m uvicorn backend.app.main:app --reload --port 8000
+python -m frontend
+```
 
-5. Start both applications:
+On Windows, `start.bat` opens both processes. Browse to:
 
-   ```bash
-   python -m uvicorn backend.app.main:app --reload --port 8000
-   python -m frontend
-   ```
+- Web UI: <http://127.0.0.1:5000>
+- Swagger UI: <http://127.0.0.1:8000/docs>
 
-   On Windows, `start.bat` opens both processes.
-
-6. Open:
-
-   - Web UI: <http://127.0.0.1:5000>
-   - Swagger UI: <http://127.0.0.1:8000/docs>
-
-Demo accounts are documented in `DEVELOPER_ACCOUNTS.md`.
+Demo-only accounts are documented in [`docs/DEVELOPER_ACCOUNTS.md`](docs/DEVELOPER_ACCOUNTS.md).
+Do not reuse their credentials outside a disposable local environment.
 
 ## Quality checks
 
 ```bash
 python -m compileall -q backend frontend
 python -m pytest -q
+python -m pytest -q --cov=backend --cov=frontend --cov-report=term
 python -m ruff check backend frontend
 python -m ruff format --check backend frontend
 npm run css:build
 ```
 
-Verified on 31 July 2026:
+Verified locally on 23 August 2026:
 
 - Python compilation: passed
-- Automated tests: **323 passed**
-- Coverage across the complete measured suite: **93%**
-- Application-only coverage (`backend/app` + `frontend`, tests omitted): **91%**
-- Frontend-only coverage (frontend tests omitted): **92%**
-- Ruff lint: passed
-- Ruff formatting: passed
+- Automated tests: **383 passed**
+- Complete measured suite: **93% coverage** (includes test modules)
+- Application-only coverage: **88%** (test modules omitted)
+- Frontend-only coverage: **86%** (frontend tests omitted)
+- Ruff lint and formatting: passed
 - Tailwind CSS build: passed
+- npm dependency audit: 0 known vulnerabilities
 
-The single test warning is emitted by the current Starlette/FastAPI TestClient dependency and is
-not an application failure.
+The single test warning comes from the current Starlette/FastAPI `TestClient` dependency and is not
+an application failure.
+
+## Deployment
+
+`render.yaml` defines two free-tier Render web services: a FastAPI service connected to Supabase and
+a public Flask/Jinja service that reaches the API over Render's private network. Render generates the
+Flask session secret. The Supabase URL and service-role key remain manual secret inputs and must come
+from a disposable demonstration project, never a personal or production database.
+
+Before approving the Blueprint, apply `backend/supabase/schema.sql` followed by
+`backend/supabase/seed.sql` in that Supabase project. The generated Tailwind stylesheet is committed
+so the Python-only hosted build does not depend on a Node.js toolchain.
 
 ## Main API groups
 
@@ -142,37 +172,30 @@ not an application failure.
 - `/api/v1/customers`
 - `/api/v1/branches`
 - `/api/v1/orders`
-- `/api/v1/order-lifecycles` (aggregate A1–A4 read model)
+- `/api/v1/order-lifecycles`
 - `/api/v1/payments`
 - `/api/v1/dispatches`
-- `/api/v1/dispatches/resource-intelligence` (read-only eligibility explanation)
+- `/api/v1/dispatches/resource-intelligence`
 - `/api/v1/trackings`
 
 OpenAPI at `/docs` is the source of truth for exact request and response schemas.
 
 ## Current limitations
 
-- A controlled live Supabase A1-A4 verification passed on 31 July 2026 using development order
-  `ORD-12`, payment `PAY-8`, shipment `SHP-4`, tracking, delivery, POD, and guarded completion.
-  Automated end-to-end tests remain isolated through the repository fake database.
-- Payment is simulated; no external banking or card gateway is called.
-- Reporting is an optional fifth area and is not implemented.
-- Administrators can edit or delete only orders still awaiting assessment. Assessment and all
-  downstream payment, dispatch, tracking, and POD work lock the order as an audit record. A
-  clarification outcome still requires a corrected linked request.
-- Tracking keeps the customer-entered pickup and delivery addresses as the authoritative route.
-  The browser Geolocation API supplies only an explicit, optional driver-requested GPS fix, rendered
-  on a Leaflet map with a local route fallback when tiles cannot load. POD uses a protected image
-  upload instead of an operator-entered URL. Updates are refresh-based; no WebSocket or background
-  tracking is implied. See `docs/tracking-pod-business-case.md` for the workflow rules.
-- Authentication is suitable for an assignment demonstration, not production deployment. RLS,
-  managed identity, password reset, rate limiting, and least-privilege authorization remain
-  production hardening work.
-- Remaining report screenshots/video evidence must be captured manually from the verified live
-  development flow.
+- A controlled non-production Supabase A1–A4 flow was recorded on 31 July 2026; the automated suite
+  remains isolated through a repository fake database and was not re-run against live Supabase in
+  this portfolio cleanup.
+- Payments are simulations; there is no external banking or card gateway integration.
+- Reporting is not implemented.
+- Tracking updates are refresh-based; there are no WebSockets or background location updates.
+- Authentication is appropriate for an assignment demonstration, not production. Managed identity,
+  password reset, rate limiting, stricter least-privilege authorization, and production RLS review
+  remain hardening work.
+- A Render Blueprint is included, but the public demo remains unverified until team review and
+  disposable Supabase credentials are supplied.
 
-## Submission packaging
+## Submission and repository hygiene
 
-Exclude `.env`, `.venv`, `node_modules`, caches, and local coverage files. Include source code,
-`requirements.txt`, `package-lock.json`, the built `frontend/static/css/tailwind.css`, SQL scripts,
-README, tests, and the report evidence required by the marking sheet.
+The source repository excludes `.env`, `.venv`, `node_modules`, caches, and local coverage output.
+The `submission/` and historical verification documents are retained as assessment evidence; they
+should not be interpreted as current deployment proof.

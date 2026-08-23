@@ -451,9 +451,7 @@ def new_order():
 
     values = request.form.to_dict()
     user = get_current_user()
-    customer_id_override = (
-        int(user["user_id"]) if user and user.get("role") == "customer" else None
-    )
+    customer_id_override = int(user["user_id"]) if user and user.get("role") == "customer" else None
     payload, local_errors = _order_payload_from_form(
         values,
         customer_id_override=customer_id_override,

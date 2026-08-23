@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, render_template, session
+from flask import Flask, jsonify, render_template, session
 from werkzeug.exceptions import HTTPException
 
 from frontend.api_client import ApiClient
@@ -69,6 +69,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.jinja_env.globals["is_authenticated"] = is_authenticated
     app.jinja_env.globals["get_current_user"] = _jinja_current_user
     app.jinja_env.globals["gogoduk_api_key"] = app.config.get("GOGODUK_API_KEY", "")
+
+    @app.get("/health")
+    def health():
+        return jsonify({"status": "ok"})
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):

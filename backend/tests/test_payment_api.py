@@ -6,9 +6,7 @@ PAYMENTS_URL = "/api/v1/payments"
 
 class TestCreatePaymentMethodApi:
     def test_creates_method(self, api_client, fake_supabase):
-        fake_supabase.add_order(
-            order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value
-        )
+        fake_supabase.add_order(order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
         resp = api_client.post(
             PAYMENT_METHODS_URL,
             json={
@@ -23,9 +21,7 @@ class TestCreatePaymentMethodApi:
         assert data["data"]["method_type"] == MethodType.GATEWAY.value
 
     def test_409_on_duplicate_method(self, api_client, fake_supabase):
-        fake_supabase.add_order(
-            order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value
-        )
+        fake_supabase.add_order(order_id=1, status=OrderStatus.APPROVED_PENDING_PAYMENT.value)
         api_client.post(
             PAYMENT_METHODS_URL,
             json={
