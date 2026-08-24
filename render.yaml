@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: smartfleet-api-hoanglong212
+    runtime: python
+    region: singapore
+    plan: free
+    branch: codex/portfolio-readiness
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: FRONTEND_URL
+        value: https://smartfleet-demo-hoanglong212.onrender.com
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+
+  - type: web
+    name: smartfleet-demo-hoanglong212
+    runtime: python
+    region: singapore
+    plan: free
+    branch: codex/portfolio-readiness
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT "frontend:create_app()"
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: FASTAPI_URL
+        value: https://smartfleet-api-hoanglong212.onrender.com

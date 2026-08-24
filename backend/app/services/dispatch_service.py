@@ -450,9 +450,7 @@ class DispatchService:
         return assignment, shipment
 
     @staticmethod
-    def reconcile_resource_statuses(
-        client: SupabaseClientProtocol, assignment_id: int
-    ) -> None:
+    def reconcile_resource_statuses(client: SupabaseClientProtocol, assignment_id: int) -> None:
         """Keep resource flags aligned with all remaining active deliveries."""
         assignment = _select_one(client, "dispatch_assignments", "assignment_id", assignment_id)
         if assignment is None:

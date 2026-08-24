@@ -1,57 +1,60 @@
-# Backend
+# SmartFleet backend
 
-**FastAPI Application** — The core API layer of the Smart Fleet Management System.
+The backend is the FastAPI REST and business-logic layer for the team-built SmartFleet workflow.
+It validates HTTP contracts, delegates workflow rules to services, and accesses Supabase/PostgreSQL
+through a server-side dependency.
 
-## Role & Purpose
+## Implemented areas
 
-The backend provides the shared FastAPI foundation and the implemented Area A1 REST API. The SQL
-schema defines integration tables for the full logistics workflow, but Payment, Dispatch,
-Tracking/POD, and Reporting business routes are not yet implemented.
+| Area | Routes | Service responsibility |
+|---|---|---|
+| A1 Order and assessment | `app/api/order_routes.py` | Order validation, capacity assessment, pricing, and lifecycle guards |
+| A2 Payment | `app/api/payment_routes.py` | Simulated Gateway, COD, and Postpaid strategies |
+| A3 Dispatch | `app/api/dispatch_routes.py` | Resource eligibility, assignment, shipment creation, and reservation |
+| A4 Tracking and POD | `app/api/tracking_routes.py` | Tracking events, milestones, protected POD, resource release, and completion |
 
-## Key Components
+Shared route groups also expose authentication, customers, branches, aggregate lifecycle reads, and
+resource-intelligence explanations. Reporting is not implemented.
 
-| Subdirectory | Responsibility |
-|--------------|----------------|
-| `app/` | Main FastAPI application package — routes, models, schemas, services, and core configuration |
-| `supabase/` | Supabase client configuration, migration scripts, and database schema definitions |
-| `tests/` | Unit and integration tests for all backend modules |
+## Structure
 
-## Workflow Mapping
+| Path | Responsibility |
+|---|---|
+| `app/api/` | FastAPI route controllers |
+| `app/services/` | Business rules and persistence orchestration |
+| `app/schemas/` | Pydantic request and response contracts |
+| `app/models/` | Typed database-record models |
+| `app/core/` | Configuration, enums, envelopes, exceptions, and database dependency |
+| `supabase/` | PostgreSQL schema, RPCs, and seed data |
+| `tests/` | Fake-database API, service, integration, and end-to-end regression coverage |
 
-- **Phase 1 (Order & Approval):** implemented in `app/api/order_routes.py` and
-  `app/services/order_service.py`.
-- **Payment, Fleet Dispatch, and Tracking/POD:** empty router seams exist for teammates; business
-  logic is not claimed by this README.
-- **Reporting:** represented in the shared SQL schema only.
+## Run locally
 
-## Running
-
-```bash
-python -m uvicorn backend.app.main:app --reload --port 8000
-```
-
-The API targets Python 3.12. From the repository root, install dependencies with:
+From the repository root:
 
 ```bash
 python -m pip install -r requirements.txt
+python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 
-Copy `.env.example` to `.env` before configuring database access. Use a server-side
-`SUPABASE_SERVICE_ROLE_KEY` for the backend. Supabase credentials are optional for application
-startup and `/health`, but required when a route invokes the database dependency. Swagger UI is
-available at <http://127.0.0.1:8000/docs>.
+Copy `.env.example` to `.env` before using database-backed routes. Configure only a disposable
+Supabase project and keep its server-side service-role key out of Git. The application and `/health`
+can start without database credentials; database-backed routes cannot.
 
-If `8000` is already occupied, run the API on another port, for example `--port 8001`, and set
-`BACKEND_PORT` plus `FASTAPI_URL` to match.
+Swagger UI is available at <http://127.0.0.1:8000/docs>. If port 8000 is occupied, select another
+port and update `BACKEND_PORT` and `FASTAPI_URL` consistently.
 
-Run the shared foundation checks with:
+## Verify
 
 ```bash
+python -m compileall -q backend frontend
 python -m pytest -q
 python -m ruff check backend frontend
+python -m ruff format --check backend frontend
 ```
 
-The shared core, SQL source files, all eight Area A1 endpoints, and the separate Flask A1 frontend
-are implemented. Default tests replace Supabase with a focused fake; live SQL execution remains a
-separate non-production verification step. See [`../docs/api_contract.md`](../docs/api_contract.md)
-and [`../docs/integration-handoff.md`](../docs/integration-handoff.md).
+The default automated suite substitutes a focused fake for Supabase, so it requires no cloud
+credentials. See [`../docs/api_contract.md`](../docs/api_contract.md) and
+[`../docs/integration-handoff.md`](../docs/integration-handoff.md) for contracts and integration
+notes. The root README contains current test counts, coverage, limitations, and contribution
+boundaries.

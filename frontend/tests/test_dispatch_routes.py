@@ -53,8 +53,13 @@ def driver_data():
 
 
 def queue_assign_context(
-    stub_api, vehicles=None, drivers=None, *, order_status="CONFIRMED_FOR_DISPATCH",
-    dispatch_ready=None, dispatch_blockers=None
+    stub_api,
+    vehicles=None,
+    drivers=None,
+    *,
+    order_status="CONFIRMED_FOR_DISPATCH",
+    dispatch_ready=None,
+    dispatch_blockers=None,
 ):
     if dispatch_ready is None:
         dispatch_ready = order_status == "CONFIRMED_FOR_DISPATCH"
@@ -269,9 +274,7 @@ def test_assign_page_blocks_pending_payment_in_get_and_post(flask_client, stub_a
         dispatch_ready=False,
         dispatch_blockers=[blocker],
     )
-    submitted = flask_client.post(
-        "/dispatch/9/assign", data={"vehicle_id": "3", "driver_id": "4"}
-    )
+    submitted = flask_client.post("/dispatch/9/assign", data={"vehicle_id": "3", "driver_id": "4"})
 
     assert page.status_code == 200
     assert submitted.status_code == 409

@@ -20,9 +20,7 @@ def valid_order_payload(
     }
 
 
-def test_pending_order_can_be_updated(
-    api_client: TestClient, fake_supabase: FakeSupabase
-) -> None:
+def test_pending_order_can_be_updated(api_client: TestClient, fake_supabase: FakeSupabase) -> None:
     fake_supabase.add_order(order_id=41, status="PENDING_APPROVAL")
     payload = valid_order_payload(customer_id=2, branch_id=2, volume=4, service_type="EXPRESS")
     payload["search_criteria"]["pickup_location"] = "Updated pickup"
@@ -48,9 +46,7 @@ def test_processed_order_cannot_be_updated(
     assert response.json()["error_code"] == "ORDER_NOT_EDITABLE"
 
 
-def test_pending_order_can_be_deleted(
-    api_client: TestClient, fake_supabase: FakeSupabase
-) -> None:
+def test_pending_order_can_be_deleted(api_client: TestClient, fake_supabase: FakeSupabase) -> None:
     fake_supabase.add_order(order_id=43, status="PENDING_APPROVAL")
 
     response = api_client.delete("/api/v1/orders/43")

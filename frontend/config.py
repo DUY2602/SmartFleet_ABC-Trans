@@ -24,9 +24,22 @@ def _as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _fastapi_url() -> str:
+    """Resolve either a public API URL or Render's private host:port value."""
+    explicit_url = os.getenv("FASTAPI_URL", "").strip()
+    if explicit_url:
+        return explicit_url.rstrip("/")
+
+    private_hostport = os.getenv("FASTAPI_HOSTPORT", "").strip()
+    if private_hostport:
+        return f"http://{private_hostport}".rstrip("/")
+
+    return "http://127.0.0.1:8000"
+
+
 class Config:
     APP_ENV = os.getenv("APP_ENV", "development")
-    FASTAPI_URL = os.getenv("FASTAPI_URL", "http://127.0.0.1:8000").rstrip("/")
+    FASTAPI_URL = _fastapi_url()
     FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
     FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
     FLASK_DEBUG = _as_bool(os.getenv("FLASK_DEBUG"), default=APP_ENV == "development")

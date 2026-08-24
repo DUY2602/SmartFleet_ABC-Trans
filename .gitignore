@@ -21,5 +21,3 @@ node_modules/
 .impeccable/hook.cache.json
 instance/
 
-# Tailwind CSS build
-frontend/static/css/tailwind.css

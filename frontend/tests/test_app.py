@@ -40,6 +40,13 @@ def test_root_shows_landing_page_for_guest(guest_client) -> None:
     assert b"SmartFleet" in response.data
 
 
+def test_health_endpoint_is_public(guest_client) -> None:
+    response = guest_client.get("/health")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ok"}
+
+
 def test_protected_route_redirects_guest_to_login(guest_client) -> None:
     response = guest_client.get("/orders")
 

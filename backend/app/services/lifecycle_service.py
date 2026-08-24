@@ -73,11 +73,7 @@ def list_order_lifecycles(
     )
 
     assignments = _by(
-        [
-            row
-            for row in _rows(client, "dispatch_assignments")
-            if row.get("order_id") in order_ids
-        ],
+        [row for row in _rows(client, "dispatch_assignments") if row.get("order_id") in order_ids],
         "order_id",
     )
     vehicle_ids = {row.get("vehicle_id") for row in assignments.values()}
